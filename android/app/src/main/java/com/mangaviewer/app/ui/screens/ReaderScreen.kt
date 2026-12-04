@@ -1,6 +1,7 @@
 package com.mangaviewer.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +49,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +98,8 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
+    // 音量键翻页：根容器持有焦点后，Volume Up / Down 会被 onPreviewKeyEvent 拦下。
+    val focusRequester = remember { FocusRequester() }
     // 底部页数列表的显隐；阅读页中心的小正方形点击后唤出。
     var pagePickerOpen by remember { mutableStateOf(false) }
     // 「刷新当前页」：refreshTarget 记录被点名的页，refreshNonce 变化时强制该页重新请求图片。
@@ -102,6 +112,13 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
             var jump: (Int) -> Unit = {}
             var current: () -> Int = { 0 }
         }
+    }
+
+    // 进入阅读器后把焦点交给根容器；音量键事件才会进入 Compose 的分发链。
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    // 页数面板是独立窗口，关闭后收回焦点，音量键才能继续翻页。
+    LaunchedEffect(pagePickerOpen) {
+        if (!pagePickerOpen) runCatching { focusRequester.requestFocus() }
     }
 
     LaunchedEffect(galleryId) {
@@ -160,6 +177,27 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
         Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                // 设置里可关闭；只拦 Volume Up/Down 的按下事件，其余按键照常下传。
+                if (!settings.volumeKeyPaging || event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (event.key) {
+                        // 音量下 = 下一页；音量上 = 上一页（与常见漫画阅读器一致）。
+                        Key.VolumeDown -> {
+                            stepRef.handler(1)
+                            true
+                        }
+                        Key.VolumeUp -> {
+                            stepRef.handler(-1)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
             .pointerInput(reverse, zoom) {
                 val centerHalfPx = 36.dp.toPx()
                 detectTapGestures(
@@ -396,6 +434,11 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
                                     pager = { state.firstVisibleItemIndex },
                                 )
                             }
+                        }
+                        // 连续滚动也支持"上一页 / 下一页"：按可见页号滚动一条。
+                        stepRef.handler = { step ->
+                            val target = (state.firstVisibleItemIndex + step).coerceIn(0, list.lastIndex)
+                            scope.launch { state.animateScrollToItem(target) }
                         }
                         stepRef.jump = { pageIndex ->
                             scope.launch { state.scrollToItem(pageIndex.coerceIn(0, list.lastIndex)) }

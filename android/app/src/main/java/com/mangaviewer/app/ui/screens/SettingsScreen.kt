@@ -279,6 +279,17 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                     label = { Text(s.settings.startBeginning) },
                 )
             }
+            // 音量键翻页：默认开启，音量上 = 上一页、音量下 = 下一页。
+            FilterChip(
+                selected = cfg.volumeKeyPaging,
+                onClick = { scope.launch { settingsRepo.setVolumeKeyPaging(!cfg.volumeKeyPaging) } },
+                label = { Text(s.settings.volumeKeys) },
+            )
+            Text(
+                s.settings.volumeKeysDesc,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             SectionTitle(s.settings.sectionAppearance)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

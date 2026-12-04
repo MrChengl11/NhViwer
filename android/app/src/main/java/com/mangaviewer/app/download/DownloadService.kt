@@ -44,6 +44,8 @@ class DownloadService : Service() {
     private val serviceJob = SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.Main + serviceJob)
     private var watchJob: Job? = null
+    /** 队列清空后的延迟复核协程；期间有新任务会被取消。 */
+    private var idleStopJob: Job? = null
     private var started = false
 
     private val container by lazy { (application as MangaApp).container }
@@ -76,24 +78,20 @@ class DownloadService : Service() {
         startForegroundCompat(AppLocale.strings().service.preparing)
         watchJob = scope.launch {
             Log.i(TAG, "watch started")
-            var idleTicks = 0
             container.downloads.observeAll().collectLatest { list ->
                 val active = list.filter {
                     it.status == DOWNLOAD_STATUS_RUNNING || it.status == DOWNLOAD_STATUS_QUEUED
                 }
-                Log.d(TAG, "tick size=" + list.size + " active=" + active.size + " idle=" + idleTicks)
+                Log.d(TAG, "tick size=" + list.size + " active=" + active.size)
                 if (active.isEmpty()) {
-                    // enqueue 和 runTask 置 RUNNING 之间有几十毫秒窗口，这里看到空队列不代表没任务。
-                    // 连续 [IDLE_TICKS_BEFORE_STOP] 次空才收工，且收工前再确认一次数据库真实状态。
-                    idleTicks++
-                    if (idleTicks >= IDLE_TICKS_BEFORE_STOP) {
-                        val stillActive = container.downloads.hasActiveTasks()
-                        Log.i(TAG, "idle check stillActive=" + stillActive)
-                        if (!stillActive) stopSelfSafe()
-                    }
+                    // Room 的 Flow 只在数据变化时发射，不能靠"连续 N 次空列表"计时：
+                    // 最后一次状态落库（DONE）之后不会再有新发射，服务会永远停不下来。
+                    // 改为空队列时启动一次延迟复核，复核仍无活跃任务才收工。
+                    scheduleIdleStop()
                     return@collectLatest
                 }
-                idleTicks = 0
+                idleStopJob?.cancel()
+                idleStopJob = null
                 val done = active.sumOf { it.donePages }
                 val total = active.sumOf { it.totalPages }
                 val progress = if (total > 0) (done * 100 / total) else 0
@@ -106,9 +104,37 @@ class DownloadService : Service() {
         }
     }
 
+    /**
+     * 队列清空后延迟一会儿再确认一次：enqueue -> runTask 置 RUNNING、服务启动时
+     * resumeInterrupted -> startAll 都有几十毫秒的"看起来没任务"窗口。
+     * 复核时若仍有活跃任务（例如暂停中的任务协程还没退出），继续等下一轮，
+     * 因为 Room Flow 之后可能不再发射，不能只检查一次。
+     */
+    private fun scheduleIdleStop() {
+        if (idleStopJob?.isActive == true) return
+        idleStopJob = scope.launch {
+            while (true) {
+                delay(IDLE_GRACE_MS)
+                val stillActive = container.downloads.hasActiveTasks()
+                Log.i(TAG, "idle check stillActive=" + stillActive)
+                if (!stillActive) {
+                    stopSelfSafe()
+                    return@launch
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         watchJob?.cancel()
+        idleStopJob?.cancel()
         serviceJob.cancel()
+        // 被外部 stopService 销毁时也把通知收掉，避免留下一条无法划掉的常驻通知。
+        if (started) {
+            runCatching { stopForeground(Service.STOP_FOREGROUND_REMOVE) }
+            started = false
+        }
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
         super.onDestroy()
     }
 
@@ -173,7 +199,11 @@ class DownloadService : Service() {
         started = false
         watchJob?.cancel()
         watchJob = null
-        // 只回收服务，不要 stopForeground：收工时通知随后会随进程结束消失。
+        idleStopJob?.cancel()
+        idleStopJob = null
+        // 显式移除前台通知再回收服务：只靠 stopSelf 在部分系统上通知会残留。
+        runCatching { stopForeground(Service.STOP_FOREGROUND_REMOVE) }
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
         stopSelf()
     }
 
@@ -196,7 +226,8 @@ class DownloadService : Service() {
         private const val TAG = "DownloadService"
         private const val CHANNEL_ID = "download_progress"
         private const val NOTIFICATION_ID = 0x4d41
-        private const val IDLE_TICKS_BEFORE_STOP = 3
+        /** 队列清空后的复核等待时间：覆盖 enqueue -> RUNNING / resume -> startAll 的竞态窗口。 */
+        private const val IDLE_GRACE_MS = 1_500L
 
         const val ACTION_START = "com.mangaviewer.app.download.START"
         const val ACTION_STOP = "com.mangaviewer.app.download.STOP"

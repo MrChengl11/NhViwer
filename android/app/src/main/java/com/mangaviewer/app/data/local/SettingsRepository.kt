@@ -35,6 +35,8 @@ data class Settings(
     val preloadCount: Int = 3,
     /** 默认接着上次的进度继续；设为 BEGINNING 时每次从第 1 页开始。 */
     val readerStartMode: ReaderStartMode = ReaderStartMode.RESUME,
+    /** 阅读器里用音量键翻页：音量上 = 上一页，音量下 = 下一页。 */
+    val volumeKeyPaging: Boolean = true,
     val darkMode: Boolean = false,
     val dynamicColor: Boolean = true,
     val seedColor: Long = 0xFF6750A4,
@@ -92,6 +94,7 @@ class SettingsRepository(private val context: Context) {
         val RTL = booleanPreferencesKey("reader_rtl")
         val PRELOAD = intPreferencesKey("preload")
         val READER_START = stringPreferencesKey("reader_start_mode")
+        val VOLUME_KEYS = booleanPreferencesKey("volume_key_paging")
         val DARK = booleanPreferencesKey("dark_mode")
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val SEED = stringPreferencesKey("seed_color")
@@ -117,6 +120,7 @@ class SettingsRepository(private val context: Context) {
             preloadCount = p[Keys.PRELOAD] ?: 3,
             readerStartMode = ReaderStartMode.entries.firstOrNull { it.name == p[Keys.READER_START] }
                 ?: ReaderStartMode.RESUME,
+            volumeKeyPaging = p[Keys.VOLUME_KEYS] ?: true,
             darkMode = p[Keys.DARK] ?: false,
             dynamicColor = p[Keys.DYNAMIC] ?: true,
             seedColor = p[Keys.SEED]?.toLongOrNull(16) ?: 0xFF6750A4,
@@ -147,6 +151,9 @@ class SettingsRepository(private val context: Context) {
 
     /** 阅读器起始位置：接着上次读 / 从头读。 */
     suspend fun setReaderStartMode(value: ReaderStartMode) = edit { it[Keys.READER_START] = value.name }
+
+    /** 阅读器音量键翻页开关。 */
+    suspend fun setVolumeKeyPaging(value: Boolean) = edit { it[Keys.VOLUME_KEYS] = value }
     suspend fun setDarkMode(value: Boolean) = edit { it[Keys.DARK] = value }
     suspend fun setDynamicColor(value: Boolean) = edit { it[Keys.DYNAMIC] = value }
     suspend fun setSeedColor(value: Long) = edit { it[Keys.SEED] = value.toString(16) }
