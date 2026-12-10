@@ -48,10 +48,12 @@ class FavoriteRepository(private val container: AppContainer) {
     }
 
     /**
-     * 详情页加载完成后顺手补全收藏的作者 / 分类（筛选器用）。
-     * 每条都是「只补空列」的单条 UPDATE：不读快照、不覆盖已有值，天然避开并发写。
+     * 详情页加载完成后顺手补全收藏的收藏量 / 页数 / 作者 / 分类（展示与筛选用）。
+     * 每条都是列级条件 UPDATE：不读快照、不覆盖已有有效值，天然避开并发写。
      */
     suspend fun fillMetadata(ui: GalleryUi) {
+        if (ui.numFavorites > 0L) container.favoriteDao.updateNumFavoritesIfPositive(ui.id, ui.numFavorites)
+        if (ui.numPages > 0) container.favoriteDao.updateNumPagesIfPositive(ui.id, ui.numPages)
         ui.artistsJson()?.let { container.favoriteDao.fillArtistsIfMissing(ui.id, it) }
         ui.categoriesJson()?.let { container.favoriteDao.fillCategoriesIfMissing(ui.id, it) }
     }

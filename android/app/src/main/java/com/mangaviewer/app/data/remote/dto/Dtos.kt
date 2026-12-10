@@ -160,9 +160,13 @@ data class UserMeDto(
 @Serializable
 data class FavoriteCheckDto(
     val favorite: Boolean = false,
+    val favorited: Boolean? = null,
     @SerialName("num_favorites") val numFavorites: Long? = null,
     val count: Long? = null,
-)
+) {
+    val isFavorited: Boolean get() = favorited ?: favorite
+    val resolvedCount: Long? get() = (numFavorites ?: count)?.takeIf { it > 0L }
+}
 
 @Serializable
 data class CreateApiKeyRequest(val name: String)

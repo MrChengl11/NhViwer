@@ -47,7 +47,6 @@ class NhentaiApi(
     }
 
     private val gate = RateGate(perMinute = 12)
-    private val mutex = Mutex()
 
     // ---------- 画廊 ----------
 
@@ -90,8 +89,12 @@ class NhentaiApi(
         )
     }
 
-    suspend fun detail(id: Long): GalleryDetailDto {
-        val raw = request("/api/v2/galleries/$id", mapOf("include" to "comments,related,favorite"))
+    suspend fun detail(id: Long, lowPriority: Boolean = false): GalleryDetailDto {
+        val raw = request(
+            "/api/v2/galleries/$id",
+            mapOf("include" to "comments,related,favorite"),
+            reserve = if (lowPriority) BACKGROUND_RESERVE else 0,
+        )
         return json.decodeFromString(GalleryDetailDto.serializer(), raw)
     }
 
@@ -174,7 +177,7 @@ class NhentaiApi(
             method = if (favorite) "POST" else "DELETE",
         )
         return runCatching { json.decodeFromString(FavoriteCheckDto.serializer(), raw) }
-            .getOrDefault(FavoriteCheckDto(favorite = favorite))
+            .getOrDefault(FavoriteCheckDto(favorite = favorite, favorited = favorite))
     }
 
     suspend fun checkFavorite(galleryId: Long): FavoriteCheckDto {
@@ -221,8 +224,9 @@ class NhentaiApi(
         method: String = "GET",
         bodyJson: String? = null,
         authOverride: String? = null,
+        reserve: Int = 0,
     ): String = withContext(Dispatchers.IO) {
-        mutex.withLock { gate.acquire() }
+        gate.acquire(reserve)
         val url = buildUrl(path, params)
         val builder = Request.Builder().url(url)
         if (authOverride != null) {
@@ -267,23 +271,32 @@ class NhentaiApi(
 
     companion object {
         private const val MAX_RETRIES = 3
+        private const val BACKGROUND_RESERVE = 4
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
 }
 
-/** 简易滑动窗口限流：nhentai 对高频请求较敏感。 */
+/** 简易滑动窗口限流：nhentai 对高频请求较敏感；支持为前台交互预留配额。 */
 class RateGate(private val perMinute: Int) {
+    private val mutex = Mutex()
     private val stamps = ArrayDeque<Long>()
 
-    suspend fun acquire() {
+    suspend fun acquire(reserve: Int = 0) {
+        val limit = (perMinute - reserve).coerceAtLeast(1)
         while (true) {
-            val now = System.currentTimeMillis()
-            stamps.removeAll { now - it > 60_000L }
-            if (stamps.size < perMinute) {
-                stamps.addLast(now)
-                return
+            val waitMs = mutex.withLock {
+                val now = System.currentTimeMillis()
+                stamps.removeAll { now - it > 60_000L }
+                if (stamps.size < limit) {
+                    stamps.addLast(now)
+                    0L
+                } else {
+                    val oldest = stamps.firstOrNull() ?: now
+                    (60_000L - (now - oldest)).coerceIn(200L, 1000L)
+                }
             }
-            delay(1000L)
+            if (waitMs == 0L) return
+            delay(waitMs)
         }
     }
 }

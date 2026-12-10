@@ -12,10 +12,13 @@ import com.mangaviewer.app.data.remote.ApiException
 import com.mangaviewer.app.data.remote.AuthState
 import com.mangaviewer.app.data.remote.NhentaiApi
 import com.mangaviewer.app.data.remote.dto.UserMeDto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * 账号与云端收藏同步（只支持 API Key 登录）。
@@ -30,6 +33,8 @@ class AccountRepository(private val container: AppContainer) {
 
     private val _sync = MutableStateFlow<SyncState>(SyncState.Idle)
     val syncState: StateFlow<SyncState> = _sync.asStateFlow()
+    @Volatile
+    private var enrichJob: Job? = null
 
     private suspend fun api(): NhentaiApi = container.api(container.settings.current().effectiveBase)
 
@@ -60,6 +65,8 @@ class AccountRepository(private val container: AppContainer) {
     }
 
     fun logout() {
+        enrichJob?.cancel()
+        enrichJob = null
         container.authStore.logout()
         _sync.value = SyncState.Idle
     }
@@ -74,10 +81,21 @@ class AccountRepository(private val container: AppContainer) {
      */
     suspend fun pushFavorite(galleryId: Long, favorite: Boolean): Boolean {
         if (!container.authStore.state.value.isLoggedIn) return false
-        if (runCatching { api().setFavorite(galleryId, favorite) }.isSuccess) return true
+        val first = runCatching { api().setFavorite(galleryId, favorite) }.getOrNull()
+        if (first != null) {
+            if (favorite) first.resolvedCount?.let { container.favoriteDao.updateNumFavoritesIfPositive(galleryId, it) }
+            return true
+        }
         delay(500)
-        if (runCatching { api().setFavorite(galleryId, favorite) }.isSuccess) return true
-        return runCatching { api().checkFavorite(galleryId).favorite == favorite }.getOrDefault(false)
+        val retry = runCatching { api().setFavorite(galleryId, favorite) }.getOrNull()
+        if (retry != null) {
+            if (favorite) retry.resolvedCount?.let { container.favoriteDao.updateNumFavoritesIfPositive(galleryId, it) }
+            return true
+        }
+        val check = runCatching { api().checkFavorite(galleryId) }.getOrNull() ?: return false
+        if (check.isFavorited != favorite) return false
+        if (favorite) check.resolvedCount?.let { container.favoriteDao.updateNumFavoritesIfPositive(galleryId, it) }
+        return true
     }
 
     /**
@@ -138,17 +156,73 @@ class AccountRepository(private val container: AppContainer) {
         var failed = 0
         val localOnly = container.favoriteDao.all().filter { it.galleryId !in remoteIds }
         for (entity in localOnly) {
-            val ok = runCatching { api().setFavorite(entity.galleryId, true) }.isSuccess
-            if (ok) pushed++ else failed++
+            val resp = runCatching { api().setFavorite(entity.galleryId, true) }.getOrNull()
+            if (resp != null) {
+                pushed++
+                resp.resolvedCount?.let { container.favoriteDao.updateNumFavoritesIfPositive(entity.galleryId, it) }
+            } else {
+                failed++
+            }
         }
+
+        // /api/v2/favorites 返回的 num_favorites 常为 0；上面 updateDisplay 已保留原有正数，
+        // 对于仍为 0 的条目（新拉取或曾被旧版覆写），按展示倒序补全真实详情计数与标签。
+        val missingIds = container.favoriteDao.all()
+            .filter { it.numFavorites <= 0L }
+            .sortedByDescending { it.addedAt }
+            .map { it.galleryId }
+        enrichFavoritesBatch(missingIds.take(INLINE_ENRICH_LIMIT), lowPriority = false)
+        val remaining = missingIds.drop(INLINE_ENRICH_LIMIT)
+        enrichJob?.cancel()
+        if (remaining.isNotEmpty()) {
+            enrichJob = container.appScope.launch {
+                enrichFavoritesBatch(remaining, lowPriority = true)
+            }
+        }
+
         val report = SyncReport(pulled = pulled, pushed = pushed, failedPush = failed, pages = pages)
         _sync.value = SyncState.Last(report, System.currentTimeMillis())
         return report
     }
 
+    private suspend fun enrichFavoritesBatch(ids: List<Long>, lowPriority: Boolean) {
+        val jp = container.settings.current().preferJapaneseTitle
+        for (id in ids) {
+            if (!container.authStore.state.value.isLoggedIn) break
+            val current = container.favoriteDao.find(id) ?: continue
+            if (current.numFavorites > 0L) continue
+            try {
+                val dto = api().detail(id, lowPriority = lowPriority)
+                val ui = dto.toUi(jp)
+                container.favoriteDao.updateDisplay(
+                    id = ui.id,
+                    title = ui.title,
+                    prettyTitle = ui.subtitle,
+                    thumbPath = ui.thumbPath,
+                    numPages = ui.numPages,
+                    numFavorites = ui.numFavorites,
+                )
+                ui.artistsJson()?.let { container.favoriteDao.fillArtistsIfMissing(ui.id, it) }
+                ui.categoriesJson()?.let { container.favoriteDao.fillCategoriesIfMissing(ui.id, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException.Unauthorized) {
+                break
+            } catch (e: ApiException.Network) {
+                break
+            } catch (e: ApiException.RateLimited) {
+                break
+            } catch (_: Exception) {
+                // 单条 404 / 解析失败跳过，不中断其余收藏补全。
+            }
+        }
+    }
+
     companion object {
         /** 服务端收藏分页上限保护，避免异常响应导致死循环。 */
         private const val MAX_SYNC_PAGES = 40
+        /** 同步完成前先即时补全顶部 N 条缺失收藏量的条目，其余转后台慢速补全。 */
+        private const val INLINE_ENRICH_LIMIT = 5
     }
 }
 

@@ -35,11 +35,19 @@ interface FavoriteDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(entity: FavoriteEntity)
 
-    /** 账号同步用：只刷新展示字段，绝不碰文件夹、加入时间与作者 / 分类列。 */
+    /**
+     * 账号同步用：只刷新展示字段，绝不碰文件夹、加入时间与作者 / 分类列。
+     * /api/v2/favorites 列表响应中的 num_favorites 常为 0（或缺省），
+     * 不能用 0 覆盖本地已记录的正数收藏量；页数同理保护。
+     */
     @Query(
         """
-        UPDATE favorites SET title = :title, prettyTitle = :prettyTitle, thumbPath = :thumbPath,
-            numPages = :numPages, numFavorites = :numFavorites
+        UPDATE favorites SET
+            title = :title,
+            prettyTitle = :prettyTitle,
+            thumbPath = :thumbPath,
+            numPages = CASE WHEN :numPages > 0 THEN :numPages ELSE numPages END,
+            numFavorites = CASE WHEN :numFavorites > 0 THEN :numFavorites ELSE numFavorites END
         WHERE galleryId = :id
         """,
     )
@@ -51,6 +59,12 @@ interface FavoriteDao {
         numPages: Int,
         numFavorites: Long,
     )
+
+    @Query("UPDATE favorites SET numFavorites = :numFavorites WHERE galleryId = :id AND :numFavorites > 0")
+    suspend fun updateNumFavoritesIfPositive(id: Long, numFavorites: Long)
+
+    @Query("UPDATE favorites SET numPages = :numPages WHERE galleryId = :id AND :numPages > 0")
+    suspend fun updateNumPagesIfPositive(id: Long, numPages: Int)
 
     /** 只在本地缺作者时补上（单条 UPDATE 原子完成，不会覆盖并发写入的新值）。 */
     @Query("UPDATE favorites SET artistsJson = :json WHERE galleryId = :id AND artistsJson IS NULL")

@@ -2,6 +2,8 @@ package com.mangaviewer.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +60,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -100,7 +103,7 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
     val scope = rememberCoroutineScope()
     // 音量键翻页：根容器持有焦点后，Volume Up / Down 会被 onPreviewKeyEvent 拦下。
     val focusRequester = remember { FocusRequester() }
-    // 底部页数列表的显隐；阅读页中心的小正方形点击后唤出。
+    // 底部页数列表的显隐；从屏幕底边上滑唤出。
     var pagePickerOpen by remember { mutableStateOf(false) }
     // 「刷新当前页」：refreshTarget 记录被点名的页，refreshNonce 变化时强制该页重新请求图片。
     var refreshTarget by remember { mutableIntStateOf(-1) }
@@ -198,8 +201,48 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
                     }
                 }
             }
+            // 底边上滑唤出页数列表：在 Initial 阶段拦截底边向上的拖拽，确保竖向翻页与连续滚动布局下也能稳定触发，
+            // 同时不干扰点击、横向翻页及屏幕中部开始的正常竖向滚动。
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (zoom > 1f || pagePickerOpen || paths.isNullOrEmpty()) return@awaitEachGesture
+                    val edgeHeightPx = minOf(64.dp.toPx(), size.height * 0.15f)
+                    if (down.position.y < size.height - edgeHeightPx) return@awaitEachGesture
+                    val triggerPx = 24.dp.toPx()
+                    val slop = viewConfiguration.touchSlop
+                    val startPos = down.position
+                    var lockedVerticalUp = false
+                    var triggered = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.count { it.pressed } > 1) break
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val dx = change.position.x - startPos.x
+                        val dy = change.position.y - startPos.y
+                        val up = -dy
+                        if (!lockedVerticalUp) {
+                            val dist = kotlin.math.hypot(dx, dy)
+                            if (dist > slop) {
+                                if (up > kotlin.math.abs(dx) && up > 0f) {
+                                    lockedVerticalUp = true
+                                } else {
+                                    break
+                                }
+                            }
+                        }
+                        if (lockedVerticalUp) {
+                            change.consume()
+                            if (!triggered && up >= triggerPx) {
+                                triggered = true
+                                pagePickerOpen = true
+                            }
+                        }
+                        if (!change.pressed) break
+                    }
+                }
+            }
             .pointerInput(reverse, zoom) {
-                val centerHalfPx = 36.dp.toPx()
                 detectTapGestures(
                     onDoubleTap = { point ->
                         if (zoom > 1f) {
@@ -219,16 +262,8 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
                             panX = 0f
                             panY = 0f
                         } else {
-                            // 屏幕正中心 72dp 的透明判定区：点中即唤出底部页数列表，不绘制任何视觉元素。
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            val inCenter = offset.x >= cx - centerHalfPx &&
-                                offset.x <= cx + centerHalfPx &&
-                                offset.y >= cy - centerHalfPx &&
-                                offset.y <= cy + centerHalfPx
                             val third = size.width / 3f
                             when {
-                                inCenter -> pagePickerOpen = true
                                 offset.x < third -> stepRef.handler(if (reverse) 1 else -1)
                                 offset.x > third * 2 -> stepRef.handler(if (reverse) -1 else 1)
                                 else -> overlay = !overlay
