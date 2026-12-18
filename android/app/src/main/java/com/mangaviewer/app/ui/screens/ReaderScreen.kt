@@ -88,6 +88,7 @@ import com.mangaviewer.app.i18n.LocalStrings
 import com.mangaviewer.app.i18n.UiStrings
 import com.mangaviewer.app.i18n.pageN
 import com.mangaviewer.app.ui.screens.reader.PageThumbnailSheet
+import com.mangaviewer.app.ui.screens.reader.pageThumbnailPaths
 import com.mangaviewer.app.ui.screens.reader.ReaderBottomCapsule
 import com.mangaviewer.app.ui.screens.reader.ReaderColors
 import com.mangaviewer.app.ui.screens.reader.ReaderPagePill
@@ -105,6 +106,7 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
     val settingsState by container.settings.settingsFlow.collectAsState(initial = null)
     val settings = settingsState ?: return
     var paths by remember { mutableStateOf<List<String>?>(null) }
+    var pageThumbPaths by remember { mutableStateOf<List<String?>>(emptyList()) }
     var title by remember { mutableStateOf("") }
     var startIndex by remember(galleryId) { mutableIntStateOf(-1) }
     var galleryUi by remember { mutableStateOf<GalleryUi?>(null) }
@@ -146,6 +148,7 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
 
     LaunchedEffect(galleryId) {
         error = null
+        pageThumbPaths = emptyList()
         startIndex = if (initialPage >= 1) {
             initialPage - 1
         } else {
@@ -162,6 +165,7 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
         }
         if (localPages.isNotEmpty()) {
             paths = localPages
+            pageThumbPaths = localPages
             title = localEntity?.title?.takeIf { it.isNotBlank() }
                 ?: title.ifBlank { s.reader.localReading }
             galleryUi = localEntity?.let {
@@ -181,6 +185,7 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
         runCatching { container.galleries.detail(galleryId) }
             .onSuccess { d ->
                 paths = d.pages.map { it.path }
+                pageThumbPaths = pageThumbnailPaths(d.pages)
                 title = d.ui.title
                 galleryUi = d.ui
                 runCatching { container.history.record(d.ui, startIndex.coerceAtLeast(0), d.pages.size) }
@@ -708,6 +713,7 @@ fun ReaderScreen(container: AppContainer, galleryId: Long, initialPage: Int, nav
                 total = list.size,
                 currentPage = currentPage,
                 paths = list,
+                thumbPaths = pageThumbPaths,
                 isLocal = ::isLocalPath,
                 onPick = { index ->
                     pagePickerOpen = false
@@ -830,7 +836,7 @@ private fun ReaderPlaceholderState(
 
 /** 本地页面：应用私有目录的绝对路径，或自定义下载目录的 content:// URI。 */
 private fun isLocalPath(path: String): Boolean =
-    path.startsWith("/") || path.startsWith("content://")
+    path.startsWith("/") || path.startsWith("content://") || path.startsWith("file://")
 
 private fun readerLayoutLabel(layout: ReaderLayout, s: UiStrings): String = when (layout) {
     ReaderLayout.PAGED_HORIZONTAL -> s.settings.layoutH
@@ -858,7 +864,9 @@ private fun PageImage(
     var hostIndex by remember(path, refreshKey) { mutableIntStateOf(0) }
     val model = remember(candidates, hostIndex, isLocal) {
         val current = candidates.getOrNull(hostIndex.coerceIn(0, candidates.lastIndex))
-        if (isLocal) current?.let { if (it.startsWith("content://")) it else File(it) } else current
+        if (isLocal) current?.let {
+            if (it.startsWith("content://") || it.startsWith("file://")) it else File(it)
+        } else current
     }
     val context = LocalContext.current
     val request = remember(model, refreshKey, hostIndex, isLocal) {

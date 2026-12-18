@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -69,6 +70,7 @@ fun PageThumbnailSheet(
     total: Int,
     currentPage: Int,
     paths: List<String>,
+    thumbPaths: List<String?>,
     isLocal: (String) -> Boolean,
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -152,9 +154,11 @@ fun PageThumbnailSheet(
                     key = { index -> index },
                 ) { index ->
                     val path = paths.getOrNull(index).orEmpty()
+                    val thumbPath = thumbPaths.getOrNull(index)
                     val selected = index == previewPage
                     PageThumbItem(
                         path = path,
+                        thumbPath = thumbPath,
                         index = index,
                         selected = selected,
                         isLocal = isLocal,
@@ -172,6 +176,7 @@ fun PageThumbnailSheet(
 @Composable
 private fun PageThumbItem(
     path: String,
+    thumbPath: String?,
     index: Int,
     selected: Boolean,
     isLocal: (String) -> Boolean,
@@ -182,11 +187,24 @@ private fun PageThumbItem(
     val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(12.dp)
     val local = isLocal(path)
-    val model: Any? = remember(path, local) {
+    val source = remember(path, thumbPath, local) {
+        pageThumbnailSource(path, thumbPath, local)
+    }
+    val sourceLocal = isLocal(source.path)
+    val model: Any? = remember(source, sourceLocal) {
         when {
-            path.isBlank() -> null
-            local -> if (path.startsWith("content://")) path else File(path)
-            else -> ImageProxyInterceptor.candidates(path, thumb = true).firstOrNull()
+            source.path.isBlank() -> null
+            sourceLocal -> if (
+                source.path.startsWith("content://") || source.path.startsWith("file://")
+            ) {
+                source.path
+            } else {
+                File(source.path)
+            }
+            else -> ImageProxyInterceptor.candidates(
+                source.path,
+                thumb = source.useThumbnailHosts,
+            ).firstOrNull()
         }
     }
     val request = remember(model) {
@@ -196,6 +214,7 @@ private fun PageThumbItem(
             ImageRequest.Builder(context).data(model).size(160, 224).build()
         }
     }
+    var loaded by remember(request) { mutableStateOf(false) }
     val scale = animateFloatAsState(
         targetValue = if (selected) 1.04f else 1f,
         animationSpec = MangaMotion.fastSpatial,
@@ -222,7 +241,7 @@ private fun PageThumbItem(
                 onClick()
             },
     ) {
-        if (request == null) {
+        if (!loaded) {
             Text(
                 text = "${index + 1}",
                 style = MaterialTheme.typography.labelLarge.tabularNumbers(),
@@ -230,11 +249,14 @@ private fun PageThumbItem(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center),
             )
-        } else {
+        }
+        if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = s.pageN(index + 1),
                 contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -21,6 +21,7 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
         if (raw == null || !isNhentaiImage(raw)) return chain.proceed()
 
         val base = proxyBaseProvider()?.trimEnd('/')
+        val cacheKey = diskCacheKey(chain.request.diskCacheKey, raw)
         val result = firstSuccessful(
             candidates = if (base.isNullOrBlank()) {
                 directCandidates(raw)
@@ -28,7 +29,10 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
                 proxyCandidates(raw, base)
             },
             attempt = { candidate ->
-                val request = chain.request.newBuilder().data(candidate).build()
+                val request = chain.request.newBuilder()
+                    .data(candidate)
+                    .apply { if (cacheKey != null) diskCacheKey(cacheKey) }
+                    .build()
                 chain.withRequest(request).proceed()
             },
             isSuccess = { it is SuccessResult },
@@ -46,14 +50,14 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
             return HOST_RE.matches(host) || host == "nhentai.net" || host == "www.nhentai.net"
         }
 
-        /** 大图主机顺序：i* 正常时优先，t* 作为实测更稳的后备。 */
-        private val BIG_HOSTS = listOf("i2", "i3", "i4", "i1", "t3", "t4", "t2", "t1")
+        /** 大图主机顺序：手机实测 i2/i3 常超时，i4 稳定；其余主机保留兜底。 */
+        private val BIG_HOSTS = listOf("i4", "i1", "i3", "i2", "t4", "t3", "t2", "t1")
 
         /**
-         * 缩略图主机顺序：实测部分移动网络/代理会把 t1 解析到异常地址，t2..t4 优先，
-         * t1 仍保留为最后后备；tt* 实测返回 403/530，不再使用。
+         * 缩略图主机顺序：手机实测 t2 会持续 10 秒超时，t4/t3 通常几十毫秒返回，
+         * 因此把 t4、t3 放前面，t1/t2 保留为后备；tt* 实测返回 403/530，不再使用。
          */
-        private val THUMB_HOSTS = listOf("t2", "t3", "t4", "t1")
+        private val THUMB_HOSTS = listOf("t4", "t3", "t2", "t1")
 
         /**
          * 图片站候选地址（按成功率排序，调用方按序 failover）。
@@ -95,6 +99,25 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
 
         internal fun proxyUrl(base: String, raw: String): String =
             base.trimEnd('/') + "/img?url=" + java.net.URLEncoder.encode(raw, "UTF-8")
+
+        /**
+         * 同一图片在 t*、i* 主机上内容一致，因此磁盘缓存键只取规范 path，不包含主机。
+         * 这样首选主机超时后由其他主机下载成功的图片，下次可直接命中磁盘缓存。
+         */
+        internal fun stableCacheKey(raw: String): String? {
+            val url = runCatching { normalizeRemoteUrl(raw).toHttpUrl() }.getOrNull() ?: return null
+            if (!HOST_RE.matches(url.host.lowercase()) && url.host != "nhentai.net" && url.host != "www.nhentai.net") {
+                return null
+            }
+            val path = url.encodedPath.trimStart('/')
+            if (path.isEmpty()) return null
+            val query = url.encodedQuery?.takeIf { it.isNotEmpty() }?.let { "?$it" }.orEmpty()
+            return "nhentai-image:$path$query"
+        }
+
+        /** 调用方显式设置的 cache key（如阅读器刷新 token）始终优先。 */
+        internal fun diskCacheKey(requestKey: String?, raw: String): String? =
+            requestKey?.takeIf { it.isNotBlank() } ?: stableCacheKey(raw)
 
         internal suspend fun <T, R> firstSuccessful(
             candidates: List<T>,

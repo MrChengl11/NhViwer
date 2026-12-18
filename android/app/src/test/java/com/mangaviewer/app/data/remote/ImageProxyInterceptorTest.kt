@@ -4,6 +4,8 @@ import java.net.URLEncoder
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,9 +20,9 @@ class ImageProxyInterceptorTest {
 
         assertEquals(
             listOf(
-                "https://t2.nhentai.net/galleries/4411656/thumb.webp",
-                "https://t3.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t3.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t2.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t1.nhentai.net/galleries/4411656/thumb.webp",
             ),
             candidates,
@@ -37,8 +39,8 @@ class ImageProxyInterceptorTest {
         assertEquals(
             listOf(
                 "https://t3.nhentai.net/galleries/4411656/thumb.webp",
-                "https://t2.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t2.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t1.nhentai.net/galleries/4411656/thumb.webp",
             ),
             candidates,
@@ -54,9 +56,31 @@ class ImageProxyInterceptorTest {
         assertEquals(
             listOf(
                 "https://t2.nhentai.net/galleries/4411656/thumb.webp",
-                "https://t3.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t3.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t1.nhentai.net/galleries/4411656/thumb.webp",
+            ),
+            candidates,
+        )
+    }
+
+    @Test
+    fun `reader candidates prefer i4 then keep remaining hosts as fallback`() {
+        val candidates = ImageProxyInterceptor.candidates(
+            "galleries/4411656/1.jpg",
+            thumb = false,
+        )
+
+        assertEquals(
+            listOf(
+                "https://i4.nhentai.net/galleries/4411656/1.jpg",
+                "https://i1.nhentai.net/galleries/4411656/1.jpg",
+                "https://i3.nhentai.net/galleries/4411656/1.jpg",
+                "https://i2.nhentai.net/galleries/4411656/1.jpg",
+                "https://t4.nhentai.net/galleries/4411656/1.jpg",
+                "https://t3.nhentai.net/galleries/4411656/1.jpg",
+                "https://t2.nhentai.net/galleries/4411656/1.jpg",
+                "https://t1.nhentai.net/galleries/4411656/1.jpg",
             ),
             candidates,
         )
@@ -82,7 +106,7 @@ class ImageProxyInterceptorTest {
             "http://127.0.0.1:8787/img?url=" + URLEncoder.encode(remote, "UTF-8"),
             candidates.first(),
         )
-        assertTrue(candidates[1].contains(URLEncoder.encode("https://t2.nhentai.net/", "UTF-8")))
+        assertTrue(candidates[1].contains(URLEncoder.encode("https://t4.nhentai.net/", "UTF-8")))
     }
 
     @Test
@@ -92,8 +116,37 @@ class ImageProxyInterceptorTest {
             thumb = true,
         )
 
-        assertEquals("https://t2.nhentai.net/galleries/4411656/thumb.webp", candidates.first())
+        assertEquals("https://t4.nhentai.net/galleries/4411656/thumb.webp", candidates.first())
         assertEquals("https://t1.nhentai.net/galleries/4411656/thumb.webp", candidates.last())
+    }
+
+    @Test
+    fun `stable disk cache key is shared across mirror hosts`() {
+        val fromT4 = ImageProxyInterceptor.stableCacheKey(
+            "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+        )
+        val fromT2 = ImageProxyInterceptor.stableCacheKey(
+            "https://t2.nhentai.net/galleries/4411656/thumb.webp",
+        )
+
+        assertEquals("nhentai-image:galleries/4411656/thumb.webp", fromT4)
+        assertEquals(fromT4, fromT2)
+        assertNotEquals(
+            fromT4,
+            ImageProxyInterceptor.stableCacheKey("https://t4.nhentai.net/galleries/4411656/1t.webp"),
+        )
+    }
+
+    @Test
+    fun `explicit refresh cache key always wins`() {
+        assertEquals(
+            "reader-refresh-7-0-123",
+            ImageProxyInterceptor.diskCacheKey(
+                "reader-refresh-7-0-123",
+                "https://t4.nhentai.net/galleries/4411656/1.jpg",
+            ),
+        )
+        assertNull(ImageProxyInterceptor.stableCacheKey("content://media/external/images/1"))
     }
 
     @Test
