@@ -242,12 +242,16 @@ fun <T> SegmentedCapsuleSwitch(
                         animationSpec = BrowseFastEffects,
                         label = "segmentTextColor",
                     )
+                    val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .clip(CircleShape)
                             .selectable(
                                 selected = isSelected,
+                                interactionSource = interaction,
+                                indication = null,
                                 onClick = { onSelected(option.value) },
                                 role = Role.Tab,
                             ),

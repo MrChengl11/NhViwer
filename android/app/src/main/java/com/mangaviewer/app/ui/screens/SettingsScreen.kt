@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
@@ -277,7 +278,7 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                             title = s.settings.direction,
                             checked = cfg.readerRtl,
                             onCheckedChange = { scope.launch { container.settings.setRtl(it) } },
-                            leadingIcon = Icons.Filled.Refresh,
+                            leadingIcon = Icons.Filled.AutoStories,
                         )
                         SettingsSliderRow(
                             title = s.preloadPages(preloadDraft.toInt().coerceIn(1, 8)),
