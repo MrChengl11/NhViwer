@@ -22,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -73,7 +72,7 @@ class AppContainer(context: Context) {
      * 直连模式下返回 null，不做改写（设备自己挂着代理时图片直连图床更快）。
      */
     val imageProxyInterceptor = ImageProxyInterceptor {
-        val s = runBlocking { settings.settingsFlow.first() }
+        val s = settings.settingsFlow.first()
         if (s.directMode) null else s.apiBase
     }
 

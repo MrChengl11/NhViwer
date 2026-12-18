@@ -23,12 +23,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -156,84 +156,86 @@ fun ConnectedDetailActions(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Button(
+            DetailPillButton(
+                label = s.detail.startReading,
+                icon = Icons.Filled.PlayArrow,
+                emphasized = true,
+                colors = ButtonDefaults.buttonColors(),
                 onClick = onRead,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 18.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(
-                    text = s.detail.startReading,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(start = 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledTonalButton(
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DetailPillButton(
+                label = s.detail.download,
+                icon = Icons.Filled.Download,
+                emphasized = false,
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 onClick = onDownload,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 18.dp),
-            ) {
-                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(
-                    text = s.detail.download,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(start = 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     } else {
         Row(
-            modifier = modifier.fillMaxWidth().height(56.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            DetailPillButton(
+                label = s.detail.startReading,
+                icon = Icons.Filled.PlayArrow,
+                emphasized = true,
+                colors = ButtonDefaults.buttonColors(),
                 onClick = onRead,
-                modifier = Modifier.weight(1.6f).height(56.dp),
-                shape = RoundedCornerShape(
-                    topStart = 28.dp,
-                    bottomStart = 28.dp,
-                    topEnd = 16.dp,
-                    bottomEnd = 16.dp,
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(
-                    text = s.detail.startReading,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledTonalButton(
+                modifier = Modifier.weight(1.35f),
+            )
+            DetailPillButton(
+                label = s.detail.download,
+                icon = Icons.Filled.Download,
+                emphasized = false,
+                colors = ButtonDefaults.filledTonalButtonColors(),
                 onClick = onDownload,
-                modifier = Modifier.weight(1f).height(56.dp),
-                shape = RoundedCornerShape(
-                    topStart = 16.dp,
-                    bottomStart = 16.dp,
-                    topEnd = 28.dp,
-                    bottomEnd = 28.dp,
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(19.dp))
-                Text(
-                    text = s.detail.download,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+}
+
+@Composable
+private fun DetailPillButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    emphasized: Boolean,
+    colors: ButtonColors,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        interactionSource = interaction,
+        colors = colors,
+        elevation = if (emphasized) ButtonDefaults.buttonElevation() else null,
+        modifier = modifier
+            .height(54.dp)
+            .pressScale(interaction, 0.97f),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = if (emphasized) 18.dp else 16.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(if (emphasized) 20.dp else 19.dp),
+        )
+        Text(
+            text = label,
+            style = if (emphasized) {
+                MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                MaterialTheme.typography.labelLarge
+            },
+            modifier = Modifier.padding(start = 8.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

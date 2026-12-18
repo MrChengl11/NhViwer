@@ -78,11 +78,15 @@ private const val LETTERS_STORAGE_KEY = "tag_browse_letter"
 fun TagBrowseScreen(container: AppContainer, navController: NavController) {
     val s = LocalStrings.current
     var letter by rememberSaveable(LETTERS_STORAGE_KEY) { mutableStateOf("A") }
-    var tagList by remember { mutableStateOf<List<TagUi>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    // 返回分类页/切回 Tab 时先用仓库里的内存缓存同步初始化，避免首帧闪骨架屏再补数据。
+    val cachedInitial = remember { container.tagIndex.cached(TYPE_TAG, letter) }
+    var tagList by remember { mutableStateOf<List<TagUi>>(cachedInitial.orEmpty()) }
+    var loading by remember { mutableStateOf(cachedInitial == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var total by rememberSaveable { mutableStateOf(0) }
     var reloadKey by remember { mutableStateOf(0) }
+    // 仅在用户实际切换字母时滚动字母条并回到网格顶部；从 Tag 页返回时保留原滚动位置。
+    var syncedLetter by rememberSaveable { mutableStateOf(letter) }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -94,9 +98,10 @@ fun TagBrowseScreen(container: AppContainer, navController: NavController) {
     LaunchedEffect(letter, reloadKey) {
         val requestedLetter = letter
         val requestedReload = reloadKey
-        loading = true
-        error = null
         val cached = container.tagIndex.cached(TYPE_TAG, requestedLetter)
+        // 已有缓存时不再显示加载态，直接刷新（缓存命中是同步返回的）。
+        loading = cached == null
+        error = null
         tagList = cached.orEmpty()
         try {
             val totalCount = container.tagIndex.totalTags(TYPE_TAG)
@@ -119,6 +124,8 @@ fun TagBrowseScreen(container: AppContainer, navController: NavController) {
     }
 
     LaunchedEffect(letter) {
+        if (letter == syncedLetter) return@LaunchedEffect
+        syncedLetter = letter
         val index = LETTERS.indexOf(letter)
         if (index >= 0) {
             val target = (index - 1).coerceAtLeast(0)
@@ -143,8 +150,9 @@ fun TagBrowseScreen(container: AppContainer, navController: NavController) {
                 onSelect = { next ->
                     if (next != letter) {
                         letter = next
-                        tagList = container.tagIndex.cached(TYPE_TAG, next).orEmpty()
-                        loading = true
+                        val cachedNext = container.tagIndex.cached(TYPE_TAG, next)
+                        tagList = cachedNext.orEmpty()
+                        loading = cachedNext == null
                         error = null
                         total = 0
                     }

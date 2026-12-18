@@ -77,6 +77,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -859,15 +861,23 @@ fun quickFilterLabel(s: UiStrings, prefix: String): String = when (prefix) {
 }
 
 @Stable
-class GridEntranceState {
-    private val seen = mutableSetOf<Long>()
+class GridEntranceState(initialSeen: Set<Long> = emptySet()) {
+    private val seen = initialSeen.toMutableSet()
 
     internal fun shouldAnimate(id: Long): Boolean = seen.add(id)
+
+    companion object {
+        /** 持久化已播放过入场动效的条目 id：返回页面/切回 Tab 时不重播整屏 stagger。 */
+        val Saver = listSaver<GridEntranceState, Long>(
+            save = { it.seen.toList() },
+            restore = { GridEntranceState(it.toSet()) },
+        )
+    }
 }
 
 @Composable
 fun rememberGridEntranceState(batchKey: Any?): GridEntranceState =
-    remember(batchKey) { GridEntranceState() }
+    rememberSaveable(batchKey, saver = GridEntranceState.Saver) { GridEntranceState() }
 
 @Composable
 fun Modifier.staggeredEntrance(

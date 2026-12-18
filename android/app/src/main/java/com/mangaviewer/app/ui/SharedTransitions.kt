@@ -19,7 +19,8 @@ val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?
 val LocalNavAnimatedVisibilityScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /**
- * 共享元素边界（01 §6）：默认 `defaultSpatial` 弹簧 + `ScaleToBounds` + fastEffects 淡入淡出。
+ * 共享元素边界（01 §6）：`ScaleToBounds` + fastEffects 淡入淡出 + 与页面转场等长的
+ * 200ms 定点 boundsTransform（见 [MangaMotion.sharedBoundsSpec]）。
  * 作用域缺失（如预览/独立渲染）时自动退化为原 Modifier，不产生额外开销。
  */
 @Composable
@@ -36,7 +37,7 @@ fun Modifier.mangaSharedBounds(
             animatedVisibilityScope = navScope,
             enter = fadeIn(MangaMotion.fastEffectsSpec()),
             exit = fadeOut(MangaMotion.fastEffectsSpec()),
-            boundsTransform = { _, _ -> MangaMotion.defaultSpatialSpec<Rect>() },
+            boundsTransform = { _, _ -> MangaMotion.sharedBoundsSpec<Rect>() },
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
                 contentScale = contentScale,
                 alignment = Alignment.Center,

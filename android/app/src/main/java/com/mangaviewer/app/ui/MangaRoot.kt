@@ -1,6 +1,9 @@
 package com.mangaviewer.app.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,11 +26,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -69,6 +75,18 @@ private val TAB_ROUTES = listOf(
     TabRoute("settings", { it.nav.settings }, Icons.Filled.Settings),
 )
 
+private val TAB_ROUTE_NAMES = TAB_ROUTES.map { it.route }.toSet()
+
+private fun String?.isTabRoute(): Boolean = this != null && this in TAB_ROUTE_NAMES
+
+/**
+ * 一级 Tab 之间的切换（含返回栈 pop 回某个 Tab）不做页面级淡入淡出：
+ * 两页同时组合并各跑一遍入场/共享元素动画，是底栏切换明显掉帧的主要来源。
+ * 二级页面（详情、标签、阅读器等）仍保留淡入淡出走转场。
+ */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.destination.route.isTabRoute() && targetState.destination.route.isTabRoute()
+
 @Composable
 fun MangaRoot(container: AppContainer) {
     val settingsRepo = container.settings
@@ -85,10 +103,19 @@ fun MangaRoot(container: AppContainer) {
                 return@MangaTheme
             }
             val navController = rememberNavController()
-            val backStack by navController.currentBackStackEntryAsState()
-            val route = backStack?.destination?.route
-            val showBar = TAB_ROUTES.any { it.route == route }
-            val tabs = TAB_ROUTES.map { MangaTab(it.route, it.label(strings), it.icon) }
+            // tabs 与 onSelect 保持引用稳定，避免底栏 5 项跟着重组。
+            val tabs = remember(strings) {
+                TAB_ROUTES.map { MangaTab(it.route, it.label(strings), it.icon) }
+            }
+            val onTabSelect = remember(navController) {
+                { tab: MangaTab ->
+                    navController.navigate(tab.route) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            }
 
             SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -101,10 +128,18 @@ fun MangaRoot(container: AppContainer) {
                             navController = navController,
                             startDestination = "home",
                             modifier = Modifier.fillMaxSize(),
-                            enterTransition = { fadeIn(tween(180)) },
-                            exitTransition = { fadeOut(tween(140)) },
-                            popEnterTransition = { fadeIn(tween(180)) },
-                            popExitTransition = { fadeOut(tween(140)) },
+                            enterTransition = {
+                                if (isTabSwitch()) EnterTransition.None else fadeIn(tween(180))
+                            },
+                            exitTransition = {
+                                if (isTabSwitch()) ExitTransition.None else fadeOut(tween(140))
+                            },
+                            popEnterTransition = {
+                                if (isTabSwitch()) EnterTransition.None else fadeIn(tween(180))
+                            },
+                            popExitTransition = {
+                                if (isTabSwitch()) ExitTransition.None else fadeOut(tween(140))
+                            },
                         ) {
                             composable("home") {
                                 CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
@@ -169,30 +204,42 @@ fun MangaRoot(container: AppContainer) {
                             }
                         }
 
-                        // 悬浮胶囊导航栏：叠在内容之上，仅 5 个一级 Tab 路由显示
-                        AnimatedVisibility(
-                            visible = showBar,
-                            enter = slideInVertically(MangaMotion.defaultSpatialOffset) { it / 2 } +
-                                fadeIn(MangaMotion.fastEffects),
-                            exit = slideOutVertically(MangaMotion.fastEffectsOffset) { it / 2 } +
-                                fadeOut(MangaMotion.fastEffects),
+                        // 悬浮胶囊导航栏：叠在内容之上，仅 5 个一级 Tab 路由显示。
+                        // 路由订阅收在底栏内部，导航时只重组底栏而不是整个 MangaRoot/NavHost。
+                        MangaFloatingNavBar(
+                            navController = navController,
+                            tabs = tabs,
+                            onSelect = onTabSelect,
                             modifier = Modifier.align(Alignment.BottomCenter),
-                        ) {
-                            FloatingNavigationBar(
-                                tabs = tabs,
-                                currentRoute = route,
-                                onSelect = { tab ->
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                            )
-                        }
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MangaFloatingNavBar(
+    navController: NavHostController,
+    tabs: List<MangaTab>,
+    onSelect: (MangaTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val backStack by navController.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    AnimatedVisibility(
+        visible = route.isTabRoute(),
+        enter = slideInVertically(MangaMotion.defaultSpatialOffset) { it / 2 } +
+            fadeIn(MangaMotion.fastEffects),
+        exit = slideOutVertically(MangaMotion.fastEffectsOffset) { it / 2 } +
+            fadeOut(MangaMotion.fastEffects),
+        modifier = modifier,
+    ) {
+        FloatingNavigationBar(
+            tabs = tabs,
+            currentRoute = route,
+            onSelect = onSelect,
+        )
     }
 }

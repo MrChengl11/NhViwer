@@ -91,19 +91,28 @@ function request(opt) {
  */
 async function requestWithFallback(url, method, headers, body) {
   const tried = [];
-  for (const ip of STATIC_IPS) {
+  const routes = [
+    ...STATIC_IPS.map((ip) => ({ ip, label: ip })),
+    { ip: undefined, label: 'sysdns' },
+  ];
+  for (const route of routes) {
     try {
-      return await request({ url, ip, method, headers, body });
+      const upstream = await request({ url, ip: route.ip, method, headers, body });
+      const canRetryStatus = method === 'GET' || method === 'HEAD';
+      if (!canRetryStatus || !isRetryableStatus(upstream.statusCode || 502)) return upstream;
+      tried.push(`${route.label}: HTTP ${upstream.statusCode}`);
+      // 排空错误响应以释放连接，再尝试下一个入口。
+      upstream.on('error', () => {});
+      upstream.resume();
     } catch (e) {
-      tried.push(`${ip}: ${e.code || e.message}`);
+      tried.push(`${route.label}: ${e.code || e.message}`);
     }
   }
-  try {
-    return await request({ url, method, headers, body });
-  } catch (e) {
-    tried.push(`sysdns: ${e.code || e.message}`);
-    throw new Error(`upstream failed (${tried.join('; ')})`);
-  }
+  throw new Error(`upstream failed (${tried.join('; ')})`);
+}
+
+function isRetryableStatus(status) {
+  return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
 function isAllowed(target) {
@@ -184,8 +193,20 @@ async function handle(req, res) {
       const v = upstream.headers[h];
       if (v) outHeaders[h] = Array.isArray(v) ? v.join(', ') : v;
     }
-    if (u.pathname === '/img' && !outHeaders['cache-control']) {
-      outHeaders['cache-control'] = 'public, max-age=604800, immutable';
+    if (u.pathname === '/img') {
+      const status = upstream.statusCode || 502;
+      const isImage = status >= 200 && status < 300
+        && /^image\//i.test(String(outHeaders['content-type'] || ''));
+      if (isImage) {
+        if (!outHeaders['cache-control']) {
+          outHeaders['cache-control'] = 'public, max-age=604800, immutable';
+        }
+      } else {
+        // 5xx/403 或伪装成 200 的 HTML 不能进入长缓存，否则图床恢复后封面仍会持续失败。
+        outHeaders['cache-control'] = 'no-store';
+        delete outHeaders.etag;
+        delete outHeaders['last-modified'];
+      }
     }
     outHeaders['x-proxied-by'] = 'nhentai-proxy';
     res.writeHead(upstream.statusCode || 502, outHeaders);

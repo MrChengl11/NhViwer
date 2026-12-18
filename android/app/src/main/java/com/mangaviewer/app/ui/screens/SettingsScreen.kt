@@ -1,9 +1,7 @@
 package com.mangaviewer.app.ui.screens
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -75,9 +73,6 @@ import com.mangaviewer.app.i18n.AppLanguage
 import com.mangaviewer.app.i18n.LocalStrings
 import com.mangaviewer.app.i18n.UiStrings
 import com.mangaviewer.app.i18n.concurrentDownloads
-import com.mangaviewer.app.i18n.customDir
-import com.mangaviewer.app.i18n.directNote
-import com.mangaviewer.app.i18n.loggedInAs
 import com.mangaviewer.app.i18n.preloadPages
 import com.mangaviewer.app.i18n.syncDone
 import com.mangaviewer.app.i18n.syncPushFailed
@@ -155,7 +150,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                         val accountName = auth.username?.takeIf { it.isNotBlank() } ?: s.account.noUsername
                         SettingsRow(
                             title = if (auth.isLoggedIn) accountName else s.settings.loggedOut,
-                            supporting = if (auth.isLoggedIn) s.loggedInAs(accountName) else null,
                             leadingIcon = Icons.Filled.AccountCircle,
                             onClick = { navController.navigate("login") },
                             trailing = {
@@ -169,7 +163,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                         if (auth.isLoggedIn) {
                             SettingsRow(
                                 title = if (syncing) s.account.syncing else s.account.syncFavorites,
-                                supporting = s.account.syncDesc,
                                 leadingIcon = Icons.Filled.Sync,
                                 onClick = {
                                     if (!syncing) {
@@ -213,7 +206,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                     SettingsGroup(title = s.settings.generalSection) {
                         SettingsChoiceBlock(
                             title = s.settings.languageSection,
-                            supporting = s.settings.languageDesc,
                             leadingIcon = Icons.Filled.Language,
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -241,7 +233,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                     SettingsGroup(title = s.settings.sectionReading) {
                         SettingsChoiceBlock(
                             title = s.settings.readerBehavior,
-                            supporting = s.settings.readerBehaviorDesc,
                             leadingIcon = Icons.Filled.PlayArrow,
                         ) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -284,7 +275,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                         }
                         SettingsSwitchRow(
                             title = s.settings.direction,
-                            supporting = if (cfg.readerRtl) s.settings.rtl else s.settings.ltr,
                             checked = cfg.readerRtl,
                             onCheckedChange = { scope.launch { container.settings.setRtl(it) } },
                             leadingIcon = Icons.Filled.Refresh,
@@ -302,21 +292,18 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                         )
                         SettingsSwitchRow(
                             title = s.settings.showPageNumber,
-                            supporting = s.settings.showPageNumberDesc,
                             checked = cfg.showPageNumber,
                             onCheckedChange = { scope.launch { settingsRepo.setShowPageNumber(it) } },
                             leadingIcon = Icons.Filled.Visibility,
                         )
                         SettingsSwitchRow(
                             title = s.settings.volumeKeys,
-                            supporting = s.settings.volumeKeysDesc,
                             checked = cfg.volumeKeyPaging,
                             onCheckedChange = { scope.launch { settingsRepo.setVolumeKeyPaging(it) } },
                             leadingIcon = Icons.Filled.VolumeUp,
                         )
                         SettingsSwitchRow(
                             title = s.settings.preferJapaneseTitle,
-                            supporting = s.settings.preferJapaneseTitleDesc,
                             checked = cfg.preferJapaneseTitle,
                             onCheckedChange = { scope.launch { settingsRepo.setPreferJapaneseTitle(it) } },
                             leadingIcon = Icons.Filled.Language,
@@ -363,20 +350,9 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                 EnterFromBottom(index = 4) {
                     SettingsGroup(
                         title = s.settings.sectionDownloads,
-                        footer = s.settings.downloadDirHelp,
                     ) {
-                        val locationText = buildString {
-                            if (customDir) {
-                                append(s.customDir(treeLabel(cfg.downloadTree, s)))
-                            } else {
-                                append(s.settings.privateDir)
-                                append("\n")
-                                append(container.downloads.internalDirText())
-                            }
-                        }
                         SettingsRow(
                             title = s.settings.saveLocation,
-                            supporting = locationText,
                             leadingIcon = Icons.Filled.Folder,
                             onClick = { downloadDirLauncher.launch(null) },
                             trailing = {
@@ -412,7 +388,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                         )
                         SettingsSwitchRow(
                             title = s.settings.foregroundDownloads,
-                            supporting = s.settings.foregroundDownloadsDesc,
                             checked = cfg.foregroundDownloads,
                             onCheckedChange = { scope.launch { settingsRepo.setForegroundDownloads(it) } },
                             leadingIcon = Icons.Filled.Download,
@@ -426,15 +401,9 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
                 EnterFromBottom(index = 5) {
                     SettingsGroup(
                         title = s.settings.sectionNetwork,
-                        footer = if (cfg.directMode) {
-                            s.directNote(Settings.DIRECT_API_BASE)
-                        } else {
-                            s.settings.proxyHelp
-                        },
                     ) {
                         SettingsChoiceBlock(
                             title = if (cfg.directMode) s.settings.directProxy else s.settings.localProxy,
-                            supporting = s.settings.networkHelp,
                             leadingIcon = Icons.Filled.Info,
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -626,13 +595,6 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
             }
         }
     }
-}
-
-/** 把 SAF tree URI 转成用户能看懂的路径，如 primary:Download/NhViwer -> Download/NhViwer。 */
-private fun treeLabel(raw: String, s: UiStrings): String {
-    val id = runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(raw)) }.getOrNull().orEmpty()
-    val rel = id.substringAfter(':', id)
-    return if (rel.isBlank() || rel == "/") s.settings.storageRoot else rel
 }
 
 private fun layoutLabel(layout: ReaderLayout, s: UiStrings): String = when (layout) {

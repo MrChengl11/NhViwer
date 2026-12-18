@@ -1,12 +1,7 @@
 package com.mangaviewer.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,9 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntSize
 import com.mangaviewer.app.ui.theme.MangaMotion
 
 data class MangaTab(
@@ -49,8 +41,8 @@ data class MangaTab(
 )
 
 /**
- * 悬浮半透明胶囊底部导航栏（01 §8.3）：
- * 5 个一级 Tab、选中项展开为图标+标签胶囊，背景 surfaceContainer @ 88%，细描边 + 轻投影。
+ * 悬浮半透明胶囊底部导航栏：
+ * 5 个一级 Tab，仅展示图标，选中态以胶囊容器与轻微放大指示，背景 surfaceContainer @ 88%，细描边 + 轻投影。
  */
 @Composable
 fun FloatingNavigationBar(
@@ -134,37 +126,16 @@ private fun FloatingTabItem(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = if (selected) tab.label else tab.label,
-                tint = content,
-                modifier = Modifier
-                    .size(22.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                    },
-            )
-            AnimatedVisibility(
-                visible = selected,
-                enter = fadeIn(MangaMotion.fastEffects) +
-                    expandHorizontally(MangaMotion.defaultSpatialSpec<IntSize>()) { it / 2 },
-                exit = fadeOut(MangaMotion.fastEffects) +
-                    shrinkHorizontally(MangaMotion.defaultSpatialSpec<IntSize>()) { it / 2 },
-            ) {
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-        }
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = tab.label,
+            tint = content,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+        )
     }
 }

@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -150,7 +150,7 @@ fun ReaderTopCapsule(
                                 )
                             }
                         },
-                        leadingIcon = { Icon(Icons.Filled.Autorenew, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.AspectRatio, contentDescription = null) },
                         onClick = {
                             setMenu(false)
                             onSwitchLayout()
@@ -271,7 +271,7 @@ fun ReaderBottomCapsule(
                     onClick = onRefresh,
                 )
                 HudActionButton(
-                    icon = Icons.Filled.Autorenew,
+                    icon = Icons.Filled.AspectRatio,
                     contentDescription = s.reader.switchLayout,
                     onClick = onSwitchLayout,
                 )

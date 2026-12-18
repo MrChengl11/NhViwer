@@ -50,11 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.mangaviewer.app.data.AppContainer
 import com.mangaviewer.app.data.model.groupTags
 import com.mangaviewer.app.data.repo.GalleryDetail
 import com.mangaviewer.app.download.DownloadService
+import com.mangaviewer.app.i18n.AppLocale
 import com.mangaviewer.app.i18n.LocalStrings
 import com.mangaviewer.app.i18n.statsDetail
 import com.mangaviewer.app.ui.GalleryPreviewCache
@@ -70,13 +73,60 @@ import com.mangaviewer.app.ui.components.expressive.tabularNumbers
 import com.mangaviewer.app.ui.theme.headlineLargeExp
 import kotlinx.coroutines.launch
 
+/**
+ * 详情页数据放 ViewModel：从 tag 页 / 阅读器返回时详情内容、收藏态原地保留，
+ * 不会因为页面离开组合而重新进入 loading 或重置滚动位置。
+ */
+internal class DetailViewModel(
+    private val container: AppContainer,
+    private val galleryId: Long,
+) : ViewModel() {
+    var detail by mutableStateOf<GalleryDetail?>(null)
+        private set
+    var preview by mutableStateOf(GalleryPreviewCache.get(galleryId))
+    var error by mutableStateOf<String?>(null)
+        private set
+    var loading by mutableStateOf(true)
+        private set
+    var favorite by mutableStateOf(false)
+        private set
+
+    fun syncPreview() {
+        preview = GalleryPreviewCache.get(galleryId)
+    }
+
+    suspend fun syncFavorite() {
+        favorite = container.favorites.isFavorite(galleryId)
+    }
+
+    fun updateFavorite(value: Boolean) {
+        favorite = value
+    }
+
+    suspend fun reload() {
+        loading = true
+        error = null
+        runCatching { container.galleries.detail(galleryId) }
+            .onSuccess {
+                detail = it
+                favorite = container.favorites.isFavorite(galleryId)
+                runCatching { container.favorites.fillMetadata(it.ui) }
+            }
+            .onFailure { error = it.message ?: AppLocale.strings().common.loadFailed }
+        loading = false
+    }
+}
+
 @Composable
 fun DetailScreen(container: AppContainer, galleryId: Long, navController: NavController) {
-    var detail by remember { mutableStateOf<GalleryDetail?>(null) }
-    var preview by remember(galleryId) { mutableStateOf(GalleryPreviewCache.get(galleryId)) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var favorite by remember { mutableStateOf(false) }
+    val vm: DetailViewModel = viewModel(key = "detail_$galleryId") {
+        DetailViewModel(container, galleryId)
+    }
+    val detail = vm.detail
+    val preview = vm.preview
+    val error = vm.error
+    val loading = vm.loading
+    val favorite = vm.favorite
     var commentDraft by rememberSaveable(galleryId) { mutableStateOf("") }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -101,22 +151,13 @@ fun DetailScreen(container: AppContainer, galleryId: Long, navController: NavCon
         label = "detailControlBar",
     )
 
-    suspend fun reload() {
-        loading = true
-        error = null
-        runCatching { container.galleries.detail(galleryId) }
-            .onSuccess {
-                detail = it
-                favorite = container.favorites.isFavorite(galleryId)
-                runCatching { container.favorites.fillMetadata(it.ui) }
-            }
-            .onFailure { error = it.message ?: s.common.loadFailed }
-        loading = false
-    }
-
     LaunchedEffect(galleryId) {
-        preview = GalleryPreviewCache.get(galleryId)
-        reload()
+        vm.syncPreview()
+        if (vm.detail == null) {
+            vm.reload()
+        } else {
+            vm.syncFavorite()
+        }
     }
 
     Box(Modifier.fillMaxSize().imePadding()) {
@@ -206,7 +247,7 @@ fun DetailScreen(container: AppContainer, galleryId: Long, navController: NavCon
                                 message = error!!,
                                 icon = Icons.Filled.ErrorOutline,
                                 actionLabel = s.common.retry,
-                                onAction = { scope.launch { reload() } },
+                                onAction = { scope.launch { vm.reload() } },
                             )
                             else -> BrowseStateCard(
                                 message = s.common.loading,
@@ -265,7 +306,7 @@ fun DetailScreen(container: AppContainer, galleryId: Long, navController: NavCon
                     comments = d.comments,
                     draft = commentDraft,
                     onDraftChange = { commentDraft = it },
-                    onPosted = { scope.launch { reload() } },
+                    onPosted = { scope.launch { vm.reload() } },
                     snackbar = snackbar,
                 )
             }
@@ -293,7 +334,7 @@ fun DetailScreen(container: AppContainer, galleryId: Long, navController: NavCon
                     scope.launch {
                         val current = detail ?: return@launch
                         val now = container.favorites.toggle(current.ui)
-                        favorite = now
+                        vm.updateFavorite(now)
                         val pushed = runCatching {
                             container.account.pushFavorite(current.ui.id, now)
                         }.getOrDefault(false)
