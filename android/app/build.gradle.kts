@@ -1,9 +1,25 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+// 固定签名配置放在仓库外（NhViwer/keystore/，已由 .gitignore 排除 keystore 文件）。
+// 该文件不存在时退回默认 debug 签名，方便其他开发者/CI 构建。
+val fixedSigningPropsFile = rootProject.file("../../keystore/keystore.properties")
+val fixedSigningProps = Properties().apply {
+    if (fixedSigningPropsFile.isFile) {
+        fixedSigningPropsFile.inputStream().use { load(it) }
+    }
+}
+val fixedStoreFile = fixedSigningProps.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+    ?.takeIf { it.isFile }
+val hasFixedSigning = fixedStoreFile != null
 
 android {
     namespace = "com.mangaviewer.app"
@@ -13,19 +29,33 @@ android {
         applicationId = "com.mangaviewer.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.1.1"
+        versionCode = 12
+        versionName = "1.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        if (hasFixedSigning) {
+            create("fixed") {
+                storeFile = fixedStoreFile
+                storePassword = fixedSigningProps.getProperty("storePassword")
+                keyAlias = fixedSigningProps.getProperty("keyAlias")
+                keyPassword = fixedSigningProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
+            // 测试包与发布包共用同一把固定签名，避免混装时签名不一致无法覆盖。
+            if (hasFixedSigning) signingConfig = signingConfigs.getByName("fixed")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasFixedSigning) signingConfig = signingConfigs.getByName("fixed")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
