@@ -18,10 +18,10 @@ class ImageProxyInterceptorTest {
 
         assertEquals(
             listOf(
-                "https://t1.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t2.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t3.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t1.nhentai.net/galleries/4411656/thumb.webp",
             ),
             candidates,
         )
@@ -37,12 +37,36 @@ class ImageProxyInterceptorTest {
         assertEquals(
             listOf(
                 "https://t3.nhentai.net/galleries/4411656/thumb.webp",
-                "https://t1.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t2.nhentai.net/galleries/4411656/thumb.webp",
                 "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t1.nhentai.net/galleries/4411656/thumb.webp",
             ),
             candidates,
         )
+    }
+
+    @Test
+    fun `direct candidates fall back from t2 to remaining thumbnail hosts`() {
+        val candidates = ImageProxyInterceptor.directCandidates(
+            "https://t2.nhentai.net/galleries/4411656/thumb.webp",
+        )
+
+        assertEquals(
+            listOf(
+                "https://t2.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t3.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t4.nhentai.net/galleries/4411656/thumb.webp",
+                "https://t1.nhentai.net/galleries/4411656/thumb.webp",
+            ),
+            candidates,
+        )
+    }
+
+    @Test
+    fun `direct reader host keeps existing caller-managed fallback`() {
+        val raw = "https://i2.nhentai.net/galleries/4411656/1.webp"
+
+        assertEquals(listOf(raw), ImageProxyInterceptor.directCandidates(raw))
     }
 
     @Test
@@ -68,8 +92,8 @@ class ImageProxyInterceptorTest {
             thumb = true,
         )
 
-        assertEquals("https://t1.nhentai.net/galleries/4411656/thumb.webp", candidates.first())
-        assertEquals("https://t4.nhentai.net/galleries/4411656/thumb.webp", candidates.last())
+        assertEquals("https://t2.nhentai.net/galleries/4411656/thumb.webp", candidates.first())
+        assertEquals("https://t1.nhentai.net/galleries/4411656/thumb.webp", candidates.last())
     }
 
     @Test

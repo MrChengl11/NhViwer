@@ -20,12 +20,13 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
         val raw = chain.request.data.toRemoteUrl()
         if (raw == null || !isNhentaiImage(raw)) return chain.proceed()
 
-        // 直连模式不改写，也不改变调用方自己的重试策略。
         val base = proxyBaseProvider()?.trimEnd('/')
-        if (base.isNullOrBlank()) return chain.proceed()
-
         val result = firstSuccessful(
-            candidates = proxyCandidates(raw, base),
+            candidates = if (base.isNullOrBlank()) {
+                directCandidates(raw)
+            } else {
+                proxyCandidates(raw, base)
+            },
             attempt = { candidate ->
                 val request = chain.request.newBuilder().data(candidate).build()
                 chain.withRequest(request).proceed()
@@ -46,10 +47,13 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
         }
 
         /** 大图主机顺序：i* 正常时优先，t* 作为实测更稳的后备。 */
-        private val BIG_HOSTS = listOf("i2", "i3", "i4", "i1", "t3", "t1", "t4", "t2")
+        private val BIG_HOSTS = listOf("i2", "i3", "i4", "i1", "t3", "t4", "t2", "t1")
 
-        /** 缩略图主机顺序：tt* 在实测中返回 403/530，不再作为后备。 */
-        private val THUMB_HOSTS = listOf("t1", "t2", "t3", "t4")
+        /**
+         * 缩略图主机顺序：实测部分移动网络/代理会把 t1 解析到异常地址，t2..t4 优先，
+         * t1 仍保留为最后后备；tt* 实测返回 403/530，不再使用。
+         */
+        private val THUMB_HOSTS = listOf("t2", "t3", "t4", "t1")
 
         /**
          * 图片站候选地址（按成功率排序，调用方按序 failover）。
@@ -74,6 +78,20 @@ class ImageProxyInterceptor(private val proxyBaseProvider: suspend () -> String?
         /** 反代模式下的完整候选列表：每个远程图床地址分别改写成 /img?url=。 */
         internal fun proxyCandidates(raw: String, base: String): List<String> =
             remoteCandidates(normalizeRemoteUrl(raw)).map { proxyUrl(base, it) }
+
+        /**
+         * 直连模式只对缩略图/t* 主机自动回退；阅读页 i* 继续由 ReaderScreen 的
+         * hostIndex 逐次重试，避免全断网时两层回退叠加出过长超时链。
+         */
+        internal fun directCandidates(raw: String): List<String> {
+            val normalized = normalizeRemoteUrl(raw)
+            val host = runCatching { normalized.toHttpUrl().host }.getOrNull()
+            return if (host?.startsWith("i") == true) {
+                listOf(normalized)
+            } else {
+                remoteCandidates(normalized)
+            }
+        }
 
         internal fun proxyUrl(base: String, raw: String): String =
             base.trimEnd('/') + "/img?url=" + java.net.URLEncoder.encode(raw, "UTF-8")
