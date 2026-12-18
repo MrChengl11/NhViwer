@@ -62,7 +62,8 @@ android/app/src/main/java/com/mangaviewer/app/
 
 ## 下载与构建
 
-- **最新版本**：前往 [GitHub Releases](https://github.com/MrChengl11/NhViwer/releases) 下载 `Nhviwer-1.1.0.apk`（`v1.1.0`，`versionCode 10`，`22,431,796` 字节，sha256 `934f32963008a8c82d09b7a16555596760e46227f1e3eab2c94063b4cb8e322b`）。
+- **最新版本**：前往 [GitHub Releases](https://github.com/MrChengl11/NhViwer/releases) 下载 `Nhviwer-1.1.3.apk`（`v1.1.3`，`versionCode 13`，`2,727,679` 字节，sha256 `aff4e028ed7dd7122e61c2fd0d53c36b33257660718a2dcd144c205b74aeb8f1`；release 包经 R8 压缩优化）。
+- **升级提示**：v1.1.3 起使用固定发布签名；从 v1.1.0 及更早版本升级时因签名不同需先卸载旧版一次，之后可直接覆盖更新。
 - **本地反代调试**（模拟器 / 需代理环境在设置切换「开发者测试用」时使用）：
   ```bash
   node tools/nhentai-proxy.mjs
