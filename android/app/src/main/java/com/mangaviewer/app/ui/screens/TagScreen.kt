@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -16,6 +19,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -26,6 +31,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -43,10 +51,19 @@ import com.mangaviewer.app.data.AppContainer
 import com.mangaviewer.app.data.model.GalleryUi
 import com.mangaviewer.app.i18n.AppLocale
 import com.mangaviewer.app.i18n.LocalStrings
+import com.mangaviewer.app.ui.GalleryPreviewCache
 import com.mangaviewer.app.ui.components.EmptyBox
 import com.mangaviewer.app.ui.components.ErrorBox
 import com.mangaviewer.app.ui.components.GalleryCard
 import com.mangaviewer.app.ui.components.LoadingBox
+import com.mangaviewer.app.ui.components.browse.BrowseLoadMoreFooter
+import com.mangaviewer.app.ui.components.browse.BrowseSkeletonGrid
+import com.mangaviewer.app.ui.components.browse.BrowseStateCard
+import com.mangaviewer.app.ui.components.browse.BrowseTopBar
+import com.mangaviewer.app.ui.components.browse.GalleryResultsGrid
+import com.mangaviewer.app.ui.components.browse.LoadMoreState
+import com.mangaviewer.app.ui.components.browse.SegmentedCapsuleSwitch
+import com.mangaviewer.app.ui.components.browse.SegmentedOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -169,10 +186,15 @@ fun TagScreen(
     val s = LocalStrings.current
     val gridState = rememberLazyGridState()
     val favorites by container.favorites.observeIds().collectAsState(initial = emptySet())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val sortOptions = listOf(
+        SegmentedOption("date", s.tag.latest),
+        SegmentedOption("popular", s.tag.popular),
+    )
 
     LaunchedEffect(Unit) { vm.ensureLoaded() }
 
-    // 滑到距末尾 4 个条目以内时自动续页；原「加载更多」按钮已移除。
     LaunchedEffect(gridState) {
         snapshotFlow {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -185,9 +207,12 @@ fun TagScreen(
     }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
-                title = { Text(if (tagName.isBlank()) "#$tagId" else tagName, maxLines = 1) },
+            BrowseTopBar(
+                title = if (tagName.isBlank()) "#$tagId" else tagName,
+                scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.common.back)
@@ -197,64 +222,62 @@ fun TagScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                Modifier.fillMaxWidth().padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SORTS.forEach { value ->
-                    FilterChip(
-                        selected = vm.sort == value,
-                        onClick = { vm.changeSort(value) },
-                        label = { Text(if (value == "date") s.tag.latest else s.tag.popular) },
-                    )
-                }
-            }
+            SegmentedCapsuleSwitch(
+                options = sortOptions,
+                selected = vm.sort,
+                onSelected = { vm.changeSort(it) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
             when {
-                vm.items.isEmpty() && vm.loading -> LoadingBox()
-                vm.items.isEmpty() && vm.error != null -> ErrorBox(vm.error!!, onRetry = { vm.retry() })
-                vm.items.isEmpty() -> EmptyBox(s.common.noResults)
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(140.dp),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(vm.items, key = { it.id }) { item ->
-                        GalleryCard(
-                            item = item,
-                            onClick = { navController.navigate("detail/${item.id}") },
-                            favorite = item.id in favorites,
-                        )
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when {
-                                vm.loading -> CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                vm.loadMoreError != null -> TextButton(onClick = { vm.retryLoadMore() }) {
-                                    Text(s.common.loadFailedTapRetry)
-                                }
-                                vm.endReached -> Text(
-                                    s.common.endOfList,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                                else -> Text(
-                                    s.common.swipeUpLoadMore,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
+                vm.items.isEmpty() && (vm.loading || (!vm.endReached && vm.error == null)) -> BrowseSkeletonGrid(
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 24.dp + navBottom,
+                    ),
+                )
+                vm.items.isEmpty() && vm.error != null -> BrowseStateCard(
+                    message = vm.error!!,
+                    icon = Icons.Filled.ErrorOutline,
+                    actionLabel = s.common.retry,
+                    onAction = { vm.retry() },
+                )
+                vm.items.isEmpty() -> BrowseStateCard(
+                    message = s.common.noResults,
+                    icon = Icons.Filled.Sell,
+                )
+                else -> GalleryResultsGrid(
+                    items = vm.items,
+                    favoriteIds = favorites,
+                    onItemClick = { item ->
+                        GalleryPreviewCache.put(item)
+                        navController.navigate("detail/${item.id}")
+                    },
+                    entranceKey = vm.sort,
+                    gridState = gridState,
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 24.dp + navBottom,
+                    ),
+                    footer = {
+                        val state = when {
+                            vm.loading -> LoadMoreState.LOADING
+                            vm.loadMoreError != null -> LoadMoreState.ERROR
+                            vm.endReached -> LoadMoreState.END
+                            else -> LoadMoreState.IDLE
                         }
-                    }
-                }
+                        BrowseLoadMoreFooter(
+                            state = state,
+                            idleText = s.common.swipeUpLoadMore,
+                            endText = s.common.endOfList,
+                            retryText = s.common.loadFailedTapRetry,
+                            onRetry = { vm.retryLoadMore() },
+                        )
+                    },
+                )
             }
         }
     }

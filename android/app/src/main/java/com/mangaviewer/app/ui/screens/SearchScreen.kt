@@ -1,129 +1,208 @@
 package com.mangaviewer.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.mangaviewer.app.data.AppContainer
 import com.mangaviewer.app.data.model.GalleryUi
 import com.mangaviewer.app.i18n.LocalStrings
-import com.mangaviewer.app.i18n.UiStrings
-import com.mangaviewer.app.ui.components.EmptyBox
-import com.mangaviewer.app.ui.components.ErrorBox
-import com.mangaviewer.app.ui.components.GalleryCard
-import com.mangaviewer.app.ui.components.LoadingBox
+import com.mangaviewer.app.ui.GalleryPreviewCache
+import com.mangaviewer.app.ui.components.browse.BrowseSkeletonGrid
+import com.mangaviewer.app.ui.components.browse.BrowseStateCard
+import com.mangaviewer.app.ui.components.browse.BrowseTopBar
+import com.mangaviewer.app.ui.components.browse.GalleryResultsGrid
+import com.mangaviewer.app.ui.components.browse.SearchPill
+import com.mangaviewer.app.ui.components.browse.SearchQuickFilters
+import com.mangaviewer.app.ui.components.browse.quickFilterLabel
+import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 快捷筛选：按命名空间补全搜索语法。 */
-private val QUICK_FILTERS = listOf("language:", "tag:", "artist:", "parody:", "character:", "group:")
-
-/** 快捷筛选按钮上的类型名，来自字符串表。 */
-private fun quickFilterLabel(s: UiStrings, prefix: String): String = when (prefix) {
-    "language:" -> s.tagTypes.language
-    "tag:" -> s.tagTypes.tag
-    "artist:" -> s.tagTypes.artist
-    "parody:" -> s.tagTypes.parody
-    "character:" -> s.tagTypes.character
-    else -> s.tagTypes.group
-}
-
+/**
+ * 独立搜索路由。与首页内嵌搜索共享 SearchBar、快捷筛选与结果网格；
+ * 查询语法和接口契约保持不变。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(container: AppContainer, navController: NavController) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var items by remember { mutableStateOf<List<GalleryUi>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf(false) }
+    var requestToken by remember { mutableStateOf(0L) }
     val scope = rememberCoroutineScope()
     val s = LocalStrings.current
     val favorites by container.favorites.observeIds().collectAsState(initial = emptySet())
+    val focusRequester = remember { FocusRequester() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val reduceMotion = rememberReduceMotion()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    fun run(page: Int = 1) {
+    fun run() {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        requestToken += 1
+        val token = requestToken
         scope.launch {
             loading = true
             error = null
             submitted = true
-            runCatching { container.galleries.search(query.trim(), page, "date") }
-                .onSuccess { items = it }
-                .onFailure { error = it.message ?: s.search.searchFailed }
-            loading = false
+            runCatching { container.galleries.search(q, 1, "date") }
+                .onSuccess { result ->
+                    if (token == requestToken) {
+                        items = result.distinctBy { it.id }
+                    }
+                }
+                .onFailure { failure ->
+                    if (token == requestToken) {
+                        error = failure.message ?: s.search.searchFailed
+                    }
+                }
+            if (token == requestToken) loading = false
         }
     }
 
+    fun insertPrefix(prefix: String) {
+        val trimmed = query.trimEnd()
+        val alreadyPresent = trimmed.split(Regex("\\s+")).any { it.startsWith(prefix) }
+        if (!alreadyPresent) {
+            query = (trimmed + " " + prefix).trimStart()
+        }
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(if (reduceMotion) 0 else 120)
+        runCatching { focusRequester.requestFocus() }
+    }
+
     Scaffold(
-        topBar = { TopAppBar(title = { Text(s.search.title) }) },
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            BrowseTopBar(
+                title = s.search.title,
+                scrollBehavior = scrollBehavior,
+            )
+        },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            SearchPill(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text(s.search.hint) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                placeholder = s.search.hint,
+                clearContentDescription = s.home.clearSearch,
+                searchContentDescription = s.home.search,
+                onClear = {
+                    requestToken += 1
+                    query = ""
+                    items = emptyList()
+                    error = null
+                    submitted = false
+                    loading = false
+                    runCatching { focusRequester.requestFocus() }
+                },
+                onSubmit = { run() },
+                onSearchClick = { run() },
+                focusRequester = focusRequester,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(QUICK_FILTERS.size) { index ->
-                    val prefix = QUICK_FILTERS[index]
-                    AssistChip(
-                        onClick = { query = (query.trimEnd() + " " + prefix).trimStart() },
-                        label = { Text(quickFilterLabel(s, prefix)) },
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { run() }, modifier = Modifier.weight(1f)) { Text(s.home.search) }
-            }
+            SearchQuickFilters(
+                prefixes = SEARCH_QUICK_FILTERS,
+                query = query,
+                labelFor = { quickFilterLabel(s, it) },
+                onInsert = { insertPrefix(it) },
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
-                loading -> LoadingBox()
-                error != null -> ErrorBox(error!!, onRetry = { run() })
-                submitted && items.isEmpty() -> EmptyBox(s.common.noResults)
-                !submitted -> EmptyBox(s.home.enterKeyword)
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(140.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(items, key = { it.id }) { item ->
-                        GalleryCard(
-                            item = item,
-                            onClick = { navController.navigate("detail/${item.id}") },
-                            favorite = item.id in favorites,
-                        )
-                    }
-                }
+                loading -> BrowseSkeletonGrid(
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 24.dp + navBottom,
+                    ),
+                )
+                error != null -> BrowseStateCard(
+                    message = error!!,
+                    icon = Icons.Filled.ErrorOutline,
+                    actionLabel = s.common.retry,
+                    onAction = { run() },
+                )
+                !submitted -> BrowseStateCard(
+                    message = s.home.enterKeyword,
+                    icon = Icons.Filled.Search,
+                )
+                items.isEmpty() -> BrowseStateCard(
+                    message = s.common.noResults,
+                    icon = Icons.Filled.Search,
+                )
+                else -> GalleryResultsGrid(
+                    items = items,
+                    favoriteIds = favorites,
+                    onItemClick = { item ->
+                        GalleryPreviewCache.put(item)
+                        navController.navigate("detail/${item.id}")
+                    },
+                    entranceKey = query.trim(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 24.dp + navBottom,
+                    ),
+                )
+            }
             }
         }
     }
 }
+
+private val SEARCH_QUICK_FILTERS = listOf(
+    "language:",
+    "tag:",
+    "artist:",
+    "parody:",
+    "character:",
+    "group:",
+)

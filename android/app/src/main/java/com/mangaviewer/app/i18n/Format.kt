@@ -21,6 +21,7 @@ fun UiStrings.pageOfTotal(page: Int, total: Int): String = fmt(reader.pageOfTota
 
 // ---- 下载 / 收藏 ----
 fun UiStrings.downloadsTitle(count: Int): String = fmt(downloads.title, count)
+fun UiStrings.overviewTotal(count: Int): String = fmt(downloads.overviewTotal, count)
 fun UiStrings.scanResult(imported: Int, matched: Int, enriched: Int): String =
     fmt(downloads.scanResult, imported, matched, enriched)
 fun UiStrings.scanFailed(count: Int): String = fmt(downloads.scanFailed, count)
@@ -52,6 +53,7 @@ fun UiStrings.loginSuccess(name: String): String = fmt(account.loginSuccess, nam
 // ---- 历史 ----
 fun UiStrings.historyProgress(page: Int, total: Int, date: String): String =
     fmt(history.progress, page, total, date)
+fun UiStrings.clearHistoryBody(count: Int): String = fmt(history.clearConfirmBody, count)
 
 // ---- 评论 ----
 fun UiStrings.commentsTitle(count: Int): String = fmt(comments.title, count)
@@ -67,6 +69,7 @@ fun UiStrings.preloadPages(count: Int): String = fmt(settings.preloadPages, coun
 fun UiStrings.concurrentDownloads(count: Int): String = fmt(settings.concurrentDownloads, count)
 fun UiStrings.directNote(base: String): String = fmt(settings.directNote, base)
 fun UiStrings.customDir(label: String): String = fmt(settings.customDir, label)
+fun UiStrings.version(name: String): String = fmt(settings.version, name)
 
 // ---- 数据层 / 通知 ----
 fun UiStrings.powFailed(attempts: Long): String = fmt(messages.powFailed, attempts)

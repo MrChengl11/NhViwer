@@ -1,15 +1,28 @@
 package com.mangaviewer.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -22,6 +35,7 @@ import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,11 +43,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,9 +65,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -58,11 +77,25 @@ import com.mangaviewer.app.data.AppContainer
 import com.mangaviewer.app.data.model.GalleryUi
 import com.mangaviewer.app.i18n.AppLocale
 import com.mangaviewer.app.i18n.LocalStrings
+import com.mangaviewer.app.ui.GalleryPreviewCache
 import com.mangaviewer.app.i18n.noResultFor
 import com.mangaviewer.app.ui.components.EmptyBox
 import com.mangaviewer.app.ui.components.ErrorBox
 import com.mangaviewer.app.ui.components.GalleryCard
 import com.mangaviewer.app.ui.components.LoadingBox
+import com.mangaviewer.app.ui.components.browse.BrowseIconButton
+import com.mangaviewer.app.ui.components.browse.BrowseLoadMoreFooter
+import com.mangaviewer.app.ui.components.browse.BrowseSkeletonGrid
+import com.mangaviewer.app.ui.components.browse.BrowseStateCard
+import com.mangaviewer.app.ui.components.browse.BrowseTopBar
+import com.mangaviewer.app.ui.components.browse.GalleryResultsGrid
+import com.mangaviewer.app.ui.components.browse.LoadMoreState
+import com.mangaviewer.app.ui.components.browse.SearchPill
+import com.mangaviewer.app.ui.components.browse.SearchQuickFilters
+import com.mangaviewer.app.ui.components.browse.SegmentedCapsuleSwitch
+import com.mangaviewer.app.ui.components.browse.SegmentedOption
+import com.mangaviewer.app.ui.components.browse.quickFilterLabel
+import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -280,32 +313,26 @@ fun HomeScreen(container: AppContainer, navController: NavController) {
     val gridState = rememberLazyGridState()
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val reduceMotion = rememberReduceMotion()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // ---- 仅 UI 态的搜索框展开状态；查询词与结果由 ViewModel 持有 ----
-    // rememberSaveable：从详情页返回时输入框内容与展开状态还在。
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    // 只有用户主动唤起搜索时才抢焦点弹键盘，从详情页返回时不要弹。
     var wantFocus by remember { mutableStateOf(false) }
 
-    // 搜索页（含已清空输入框的空态）也一直显示输入框，这样 × 才是「清空」而不是「退出」。
     val fieldVisible = searchOpen || vm.searchMode
     val inSearch = vm.searchMode
 
     LaunchedEffect(Unit) { vm.ensureLoaded() }
-
     LaunchedEffect(wantFocus) {
         if (wantFocus) {
-            runCatching {
-                delay(80)
-                focusRequester.requestFocus()
-            }
+            delay(if (reduceMotion) 0 else 140)
+            runCatching { focusRequester.requestFocus() }
             wantFocus = false
         }
     }
 
-    // 滑到距末尾 4 个条目以内时自动续页；items 增长后 condition 会重新变 false，
-    // 因此一次「接近末尾」只会触发一次加载。
     LaunchedEffect(gridState) {
         snapshotFlow {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -326,14 +353,12 @@ fun HomeScreen(container: AppContainer, navController: NavController) {
         vm.search(q)
     }
 
-    /** × ：清空输入框与搜索结果，留在搜索页继续输入。 */
     fun clearSearchBox() {
         query = ""
         vm.clearSearch()
         wantFocus = true
     }
 
-    /** 「取消」/ 返回键：真正退出搜索，回到首页发现流。 */
     fun closeSearch() {
         query = ""
         searchOpen = false
@@ -341,129 +366,293 @@ fun HomeScreen(container: AppContainer, navController: NavController) {
         if (vm.searchMode) vm.exitSearch()
     }
 
+    fun insertPrefix(prefix: String) {
+        val trimmed = query.trimEnd()
+        val alreadyPresent = trimmed.split(Regex("\\s+")).any { it.startsWith(prefix) }
+        if (!alreadyPresent) {
+            query = (trimmed + " " + prefix).trimStart()
+        }
+        wantFocus = true
+    }
+
+    val feedOptions = listOf(
+        SegmentedOption(Feed.LATEST, s.home.latest),
+        SegmentedOption(Feed.POPULAR, s.home.mostFavorites),
+    )
+    val gridPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = 12.dp,
+        bottom = 96.dp + navBottom,
+    )
+
     BackHandler(enabled = fieldVisible) { closeSearch() }
 
-    Scaffold(
-        topBar = {
-            if (fieldVisible) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                        singleLine = true,
-                        placeholder = { Text(s.home.searchHint, maxLines = 1) },
-                        leadingIcon = {
-                            IconButton(onClick = { submitSearch() }) {
-                                Icon(Icons.Filled.Search, contentDescription = s.home.search)
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                BrowseTopBar(
+                        title = s.home.discover,
+                        scrollBehavior = scrollBehavior,
+                        actions = {
+                            Row(
+                                modifier = Modifier.padding(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BrowseIconButton(
+                                    icon = Icons.Filled.Search,
+                                    contentDescription = s.home.search,
+                                    onClick = {
+                                        searchOpen = true
+                                        wantFocus = true
+                                    },
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                BrowseIconButton(
+                                    icon = Icons.Filled.History,
+                                    contentDescription = s.home.history,
+                                    onClick = { navController.navigate("history") },
+                                )
+                                BrowseIconButton(
+                                    icon = Icons.Filled.Casino,
+                                    contentDescription = s.home.random,
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { container.galleries.random() }
+                                                .onSuccess { item ->
+                                                    GalleryPreviewCache.put(item)
+                                                    navController.navigate("detail/${item.id}")
+                                                }
+                                        }
+                                    },
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
                             }
                         },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { clearSearchBox() }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = s.home.clearSearch)
-                                }
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                     )
-                    TextButton(onClick = { closeSearch() }) { Text(s.common.cancel) }
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (!inSearch && !fieldVisible) {
+                    SegmentedCapsuleSwitch(
+                        options = feedOptions,
+                        selected = vm.feed,
+                        onSelected = { vm.switchFeed(it) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
-            } else {
-                TopAppBar(
-                    title = { Text(s.home.discover, maxLines = 1) },
-                    actions = {
-                        IconButton(onClick = {
-                            searchOpen = true
-                            wantFocus = true
-                        }) {
-                            Icon(Icons.Filled.Search, contentDescription = s.home.search)
-                        }
-                        IconButton(onClick = { navController.navigate("history") }) {
-                            Icon(Icons.Filled.History, contentDescription = s.home.history)
-                        }
-                        IconButton(onClick = {
-                            scope.launch {
-                                runCatching { container.galleries.random() }
-                                    .onSuccess { navController.navigate("detail/${it.id}") }
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    vm.searching -> BrowseSkeletonGrid(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = if (fieldVisible) 24.dp else 96.dp + navBottom,
+                        ),
+                    )
+                    vm.searchError != null -> BrowseStateCard(
+                        message = vm.searchError!!,
+                        icon = Icons.Filled.ErrorOutline,
+                        actionLabel = s.common.retry,
+                        onAction = { vm.retry() },
+                    )
+                    inSearch && vm.activeQuery == null -> BrowseStateCard(
+                        message = s.home.enterKeyword,
+                        icon = Icons.Filled.Search,
+                    )
+                    vm.items.isEmpty() &&
+                        (vm.loading || (!vm.endReached && vm.error == null)) -> BrowseSkeletonGrid(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = 96.dp + navBottom,
+                        ),
+                    )
+                    vm.items.isEmpty() && vm.error != null -> BrowseStateCard(
+                        message = vm.error!!,
+                        icon = Icons.Filled.ErrorOutline,
+                        actionLabel = s.common.retry,
+                        onAction = { vm.retry() },
+                    )
+                    vm.items.isEmpty() && inSearch -> BrowseStateCard(
+                        message = s.noResultFor(vm.activeQuery.orEmpty()),
+                        icon = Icons.Filled.Search,
+                    )
+                    vm.items.isEmpty() -> BrowseStateCard(
+                        message = s.home.noContent,
+                        icon = Icons.Filled.Search,
+                    )
+                    else -> GalleryResultsGrid(
+                        items = vm.items,
+                        favoriteIds = favorites,
+                        onItemClick = { item ->
+                            GalleryPreviewCache.put(item)
+                            navController.navigate("detail/${item.id}")
+                        },
+                        entranceKey = vm.feed,
+                        gridState = gridState,
+                        contentPadding = gridPadding,
+                        footer = if (!inSearch) {
+                            {
+                                val state = when {
+                                    vm.loading -> LoadMoreState.LOADING
+                                    vm.loadMoreError != null -> LoadMoreState.ERROR
+                                    vm.endReached -> LoadMoreState.END
+                                    else -> LoadMoreState.IDLE
+                                }
+                                BrowseLoadMoreFooter(
+                                    state = state,
+                                    idleText = s.common.swipeUpLoadMore,
+                                    endText = s.common.endOfList,
+                                    retryText = s.common.loadFailedTapRetry,
+                                    onRetry = { vm.retryLoadMore() },
+                                )
                             }
-                        }) {
-                            Icon(Icons.Filled.Casino, contentDescription = s.home.random)
-                        }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = fieldVisible,
+            enter = fadeIn(tween(if (reduceMotion) 1 else 180)) +
+                slideInVertically(tween(if (reduceMotion) 1 else 240)) { -it / 14 },
+            exit = fadeOut(tween(if (reduceMotion) 1 else 150)) +
+                slideOutVertically(tween(if (reduceMotion) 1 else 180)) { -it / 20 },
+        ) {
+            HomeSearchOverlay(
+                query = query,
+                onQueryChange = { query = it },
+                focusRequester = focusRequester,
+                vm = vm,
+                favorites = favorites,
+                navController = navController,
+                onClear = { clearSearchBox() },
+                onSubmit = { submitSearch() },
+                onCancel = { closeSearch() },
+                onInsertPrefix = { insertPrefix(it) },
+                navBottom = navBottom,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeSearchOverlay(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester,
+    vm: HomeViewModel,
+    favorites: Set<Long>,
+    navController: NavController,
+    onClear: () -> Unit,
+    onSubmit: () -> Unit,
+    onCancel: () -> Unit,
+    onInsertPrefix: (String) -> Unit,
+    navBottom: Dp,
+) {
+    val s = LocalStrings.current
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SearchPill(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = s.home.searchHint,
+                    clearContentDescription = s.home.clearSearch,
+                    searchContentDescription = s.home.search,
+                    onClear = onClear,
+                    onSubmit = onSubmit,
+                    onSearchClick = onSubmit,
+                    focusRequester = focusRequester,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancel) {
+                    Text(s.common.cancel)
+                }
+            }
+            SearchQuickFilters(
+                prefixes = QUICK_FILTER_PREFIXES,
+                query = query,
+                labelFor = { quickFilterLabel(s, it) },
+                onInsert = onInsertPrefix,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+            when {
+                vm.searching -> BrowseSkeletonGrid(
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 24.dp + navBottom,
+                    ),
+                )
+                vm.searchError != null -> BrowseStateCard(
+                    message = vm.searchError!!,
+                    icon = Icons.Filled.ErrorOutline,
+                    actionLabel = s.common.retry,
+                    onAction = { vm.retry() },
+                )
+                vm.activeQuery == null -> BrowseStateCard(
+                    message = s.home.enterKeyword,
+                    icon = Icons.Filled.Search,
+                )
+                vm.items.isEmpty() -> BrowseStateCard(
+                    message = s.noResultFor(vm.activeQuery.orEmpty()),
+                    icon = Icons.Filled.Search,
+                )
+                else -> GalleryResultsGrid(
+                    items = vm.items,
+                    favoriteIds = favorites,
+                    onItemClick = { item ->
+                        GalleryPreviewCache.put(item)
+                        navController.navigate("detail/${item.id}")
                     },
+                    entranceKey = vm.activeQuery,
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 24.dp + navBottom,
+                    ),
                 )
             }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!inSearch && !fieldVisible) {
-                TabRow(selectedTabIndex = vm.feed.ordinal) {
-                    Feed.entries.forEach { f ->
-                        Tab(
-                            selected = vm.feed == f,
-                            onClick = { vm.switchFeed(f) },
-                            text = { Text(if (f == Feed.LATEST) s.home.latest else s.home.mostFavorites) },
-                        )
-                    }
-                }
-            }
-            when {
-                vm.searching -> LoadingBox()
-                vm.searchError != null -> ErrorBox(vm.searchError!!, onRetry = { vm.retry() })
-                inSearch && vm.activeQuery == null -> EmptyBox(s.home.enterKeyword)
-                vm.items.isEmpty() && vm.loading -> LoadingBox()
-                vm.items.isEmpty() && vm.error != null -> ErrorBox(vm.error!!, onRetry = { vm.retry() })
-                vm.items.isEmpty() && inSearch -> EmptyBox(s.noResultFor(vm.activeQuery.orEmpty()))
-                vm.items.isEmpty() -> EmptyBox(s.home.noContent)
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(140.dp),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(vm.items, key = { it.id }) { item ->
-                        GalleryCard(
-                            item = item,
-                            onClick = { navController.navigate("detail/${item.id}") },
-                            favorite = item.id in favorites,
-                        )
-                    }
-                    if (!inSearch) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                when {
-                                    vm.loading -> CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    vm.loadMoreError != null -> TextButton(onClick = { vm.retryLoadMore() }) {
-                                        Text(s.common.loadFailedTapRetry)
-                                    }
-                                    vm.endReached -> Text(
-                                        s.common.endOfList,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                    else -> Text(
-                                        s.common.swipeUpLoadMore,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
 }
+
+private val QUICK_FILTER_PREFIXES = listOf(
+    "language:",
+    "tag:",
+    "artist:",
+    "parody:",
+    "character:",
+    "group:",
+)

@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NhViwer — Material 3 Expressive UI & Motion Prototype</title>
+<style>
+  :root {
+    /* Motion tokens: M3 Expressive spatial vs effects */
+    --spring-spatial: cubic-bezier(0.34, 1.48, 0.64, 1);
+    --spring-snappy: cubic-bezier(0.22, 1.28, 0.36, 1);
+    --spring-effects: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+    --dur-spatial: 420ms;
+    --dur-effects: 240ms;
+
+    /* Default Seed: Violet #6750A4 (Light) */
+    --primary: #6750A4;
+    --on-primary: #FFFFFF;
+    --primary-container: #EADDFF;
+    --on-primary-container: #21005D;
+    --secondary: #625B71;
+    --secondary-container: #E8DEF8;
+    --on-secondary-container: #1D192B;
+    --tertiary: #7D5260;
+    --tertiary-container: #FFD8E4;
+    --on-tertiary-container: #31111D;
+
+    --surface: #FDF8FD;
+    --surface-dim: #DED8E1;
+    --surface-container-lowest: #FFFFFF;
+    --surface-container-low: #F7F2FA;
+    --surface-container: #F3EDF7;
+    --surface-container-high: #ECE6F0;
+    --surface-container-highest: #E6E0E9;
+    --on-surface: #1D1B20;
+    --on-surface-variant: #49454F;
+    --outline: #79747E;
+    --outline-variant: #CAC4D0;
+    --scrim: rgba(20, 18, 24, 0.45);
+    --hud-bg: rgba(30, 27, 36, 0.82);
+    --hud-fg: #F5EFF7;
+  }
+
+  [data-theme="dark"] {
+    --surface: #141218;
+    --surface-dim: #141218;
+    --surface-container-lowest: #0F0D13;
+    --surface-container-low: #1D1B20;
+    --surface-container: #211F26;
+    --surface-container-high: #2B2930;
+    --surface-container-highest: #36343B;
+    --on-surface: #E6E0E9;
+    --on-surface-variant: #CAC4D0;
+    --outline: #938F99;
+    --outline-variant: #49454F;
+    --hud-bg: rgba(36, 33, 44, 0.88);
+    --hud-fg: #F5EFF7;
+  }
+
+  /* Dynamic Color Presets */
+  [data-seed="violet"][data-theme="light"] {
+    --primary: #6750A4; --on-primary: #FFFFFF; --primary-container: #EADDFF; --on-primary-container: #21005D;
+    --secondary-container: #E8DEF8; --on-secondary-container: #1D192B;
+    --tertiary: #7D5260; --tertiary-container: #FFD8E4; --on-tertiary-container: #31111D;
+  }
+  [data-seed="violet"][data-theme="dark"] {
+    --primary: #D0BCFF; --on-primary: #381E72; --primary-container: #4F378B; --on-primary-container: #EADDFF;
+    --secondary-container: #4A4458; --on-secondary-container: #E8DEF8;
+    --tertiary: #EFB8C8; --tertiary-container: #633B48; --on-tertiary-container: #FFD8E4;
+  }
+
+  [data-seed="sakura"][data-theme="light"] {
+    --primary: #A6335D; --on-primary: #FFFFFF; --primary-container: #FFD9E2; --on-primary-container: #3E001D;
+    --secondary-container: #F5DCE2; --on-secondary-container: #2B151C;
+    --tertiary: #7C5635; --tertiary-container: #FFDCBE; --on-tertiary-container: #2E1500;
+    --surface: #FFF8F8; --surface-container-low: #FDF1F3; --surface-container: #F7EBEE; --surface-container-high: #F1E5E8;
+  }
+  [data-seed="sakura"][data-theme="dark"] {
+    --primary: #FFB1C8; --on-primary: #65002E; --primary-container: #871945; --on-primary-container: #FFD9E2;
+    --secondary-container: #5B3F47; --on-secondary-container: #FFD9E2;
+    --tertiary: #EEBE93; --tertiary-container: #613F20; --on-tertiary-container: #FFDCBE;
+    --surface: #191114; --surface-container-low: #22191C; --surface-container: #261D20; --surface-container-high: #31282B;
+  }
+
+  [data-seed="teal"][data-theme="light"] {
+    --primary: #006874; --on-primary: #FFFFFF; --primary-container: #9EEFFD; --on-primary-container: #001F24;
+    --secondary-container: #CDE7EC; --on-secondary-container: #051F23;
+    --tertiary: #525E7D; --tertiary-container: #DAE2FF; --on-tertiary-container: #0E1B37;
+    --surface: #F5FAFB; --surface-container-low: #EFF5F6; --surface-container: #E9EFF0; --surface-container-high: #E3E9EA;
+  }
+  [data-seed="teal"][data-theme="dark"] {
+    --primary: #4FD8EB; --on-primary: #00363D; --primary-container: #004F58; --on-primary-container: #9EEFFD;
+    --secondary-container: #334B4F; --on-secondary-container: #CDE7EC;
+    --tertiary: #BAC6EA; --tertiary-container: #3B4664; --on-tertiary-container: #DAE2FF;
+    --surface: #0E1415; --surface-container-low: #171D1E; --surface-container: #1B2122; --surface-container-high: #252B2C;
+  }
+
+  [data-seed="sage"][data-theme="light"] {
+    --primary: #3A691E; --on-primary: #FFFFFF; --primary-container: #BAF296; --on-primary-container: #0B2000;
+    --secondary-container: #D9E7CB; --on-secondary-container: #131F0D;
+    --tertiary: #386666; --tertiary-container: #BCEBEB; --on-tertiary-container: #002020;
+    --surface: #F7FBF1; --surface-container-low: #F1F5EB; --surface-container: #ECEFE5; --surface-container-high: #E6E9DF;
+  }
+  [data-seed="sage"][data-theme="dark"] {
+    --primary: #9FD57C; --on-primary: #173800; --primary-container: #245105; --on-primary-container: #BAF296;
+    --secondary-container: #3E4A35; --on-secondary-container: #D9E7CB;
+    --tertiary: #A0CFCF; --tertiary-container: #1E4E4E; --on-tertiary-container: #BCEBEB;
+    --surface: #11140E; --surface-container-low: #191D16; --surface-container: #1D211A; --surface-container-high: #282B24;
+  }
+
+  [data-motion="reduced"] {
+    --spring-spatial: ease;
+    --spring-snappy: ease;
+    --dur-spatial: 120ms;
+    --dur-effects: 100ms;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: "Roboto", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 45%),
+                radial-gradient(circle at 84% 85%, color-mix(in srgb, var(--tertiary) 14%, transparent), transparent 45%),
+                #101116;
+    color: #F2F0F5;
+    min-height: 100vh;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 28px;
+    padding: 24px;
+    transition: background 320ms ease;
+  }
+
+  /* Studio Control Panel */
+  .studio-panel {
+    width: 360px;
+    max-width: 100%;
+    background: rgba(26, 25, 32, 0.86);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 28px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+  }
+  .studio-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 24%, transparent);
+    color: color-mix(in srgb, var(--primary-container) 90%, #fff);
+    width: fit-content;
+  }
+  .studio-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .studio-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #B9B4C3;
+  }
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ctrl-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9E98AA;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .studio-btn {
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.05);
+    color: #EDEAF2;
+    padding: 8px 13px;
+    border-radius: 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: transform var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease, border-color var(--dur-effects) ease;
+  }
+  .studio-btn:hover { background: rgba(255,255,255,0.11); }
+  .studio-btn:active { transform: scale(0.95); }
+  .studio-btn.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: transparent;
+  }
+  .seed-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.6);
+  }
+  .studio-tips {
+    background: rgba(255,255,255,0.04);
+    border-radius: 18px;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #C7C2D1;
+  }
+  .studio-tips b { color: #FFF; }
+
+  /* Phone Hardware Frame */
+  .phone-shell {
+    width: 392px;
+    height: 824px;
+    background: #0B0A0E;
+    border-radius: 48px;
+    padding: 11px;
+    box-shadow: 0 32px 80px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.12);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .phone-screen {
+    width: 100%;
+    height: 100%;
+    background: var(--surface);
+    color: var(--on-surface);
+    border-radius: 38px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    transition: background var(--dur-effects) var(--spring-effects), color var(--dur-effects) var(--spring-effects);
+  }
+
+  /* Android Status Bar & Punch Hole */
+  .status-bar {
+    height: 36px;
+    padding: 8px 20px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    position: relative;
+    z-index: 40;
+    flex-shrink: 0;
+    transition: opacity var(--dur-effects) ease, color var(--dur-effects) ease;
+  }
+  .camera-cutout {
+    width: 14px;
+    height: 14px;
+    background: #050507;
+    border-radius: 50%;
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    transform: translateX(-50%);
+    box-shadow: inset 0 0 0 2px #1B1A22;
+  }
+  .status-icons { display: flex; gap: 6px; align-items: center; }
+
+  /* Viewport stack */
+  .viewport {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px) scale(0.985);
+    transition: opacity var(--dur-effects) var(--spring-effects),
+                transform var(--dur-spatial) var(--spring-spatial),
+                background var(--dur-effects) var(--spring-effects);
+  }
+  .screen.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    z-index: 5;
+  }
+  .screen.overlay-screen {
+    z-index: 20;
+    transform: translateY(28px) scale(0.94);
+    border-radius: 28px;
+  }
+  .screen.overlay-screen.active {
+    transform: translateY(0) scale(1);
+    border-radius: 0;
+  }
+
+  .scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 14px 96px;
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar { display: none; }
+
+  /* Top App Bar & Expressive Search */
+  .top-bar {
+    padding: 8px 14px 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 54px;
+    flex-shrink: 0;
+  }
+  .top-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    flex: 1;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--on-surface-variant);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: background var(--dur-effects) ease, transform var(--dur-spatial) var(--spring-spatial), color var(--dur-effects) ease;
+  }
+  .icon-btn:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+  .icon-btn:active { transform: scale(0.88); }
+  .icon-btn.tonal {
+    background: var(--surface-container-high);
+    color: var(--on-surface);
+  }
+  .badge-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 10px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Expandable M3 Search Pill */
+  .search-pill-wrap {
+    padding: 2px 14px 10px;
+    flex-shrink: 0;
+  }
+  .search-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface-container-high);
+    border-radius: 999px;
+    padding: 0 10px 0 16px;
+    height: 48px;
+    border: 1.5px solid transparent;
+    transition: border-color var(--dur-effects) ease, background var(--dur-effects) ease, border-radius var(--dur-spatial) var(--spring-spatial), box-shadow var(--dur-effects) ease;
+  }
+  .search-pill.focused {
+    background: var(--surface-container-lowest);
+    border-color: var(--primary);
+    border-radius: 22px;
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  .search-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--on-surface);
+    font-size: 14.5px;
+    outline: none;
+    min-width: 0;
+  }
+  .search-input::placeholder { color: var(--on-surface-variant); }
+  .search-chips-tray {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0 14px;
+    max-height: 0;
+    opacity: 0;
+    overflow-y: hidden;
+    transition: max-height var(--dur-spatial) var(--spring-spatial), opacity var(--dur-effects) ease, padding var(--dur-spatial) var(--spring-spatial);
+    scrollbar-width: none;
+  }
+  .search-chips-tray.open {
+    max-height: 48px;
+    opacity: 1;
+    padding: 0 14px 10px;
+  }
+
+  /* Segmented Pill Tabs */
+  .segmented-wrap {
+    margin: 0 14px 10px;
+    background: var(--surface-container-high);
+    border-radius: 999px;
+    padding: 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .segmented-indicator {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc(50% - 4px);
+    background: var(--primary);
+    border-radius: 999px;
+    transition: transform var(--dur-spatial) var(--spring-spatial);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  .segmented-wrap[data-index="1"] .segmented-indicator {
+    transform: translateX(100%);
+  }
+  .seg-btn {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+    cursor: pointer;
+    border-radius: 999px;
+    transition: color var(--dur-effects) ease;
+  }
+  .seg-btn.active { color: var(--on-primary); }
+
+  /* Gallery Grid & Expressive Card */
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .gallery-card {
+    background: var(--surface-container-low);
+    border-radius: 18px;
+    padding: 6px;
+    cursor: pointer;
+    position: relative;
+    transition: transform var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease, box-shadow var(--dur-effects) ease;
+    animation: cardEnter var(--dur-spatial) var(--spring-spatial) backwards;
+  }
+  .gallery-card:hover { background: var(--surface-container); }
+  .gallery-card:active { transform: scale(0.95); }
+  .gallery-card.selected {
+    background: var(--primary-container);
+    box-shadow: 0 0 0 2px var(--primary);
+  }
+  @keyframes cardEnter {
+    from { opacity: 0; transform: translateY(16px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .cover-box {
+    width: 100%;
+    aspect-ratio: 0.72;
+    border-radius: 14px;
+    overflow: hidden;
+    position: relative;
+    background: var(--surface-container-highest);
+  }
+  .cover-box svg { width: 100%; height: 100%; display: block; }
+  .cover-scrim {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 44%;
+    background: linear-gradient(to top, rgba(16,14,20,0.72), transparent);
+    pointer-events: none;
+  }
+  .page-pill {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(18, 16, 22, 0.72);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .fav-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--primary) 92%, #000);
+    color: var(--on-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  }
+  .select-overlay {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--primary) 35%, rgba(0,0,0,0.35));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+  }
+  .card-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    margin: 8px 4px 2px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-meta {
+    font-size: 11px;
+    color: var(--on-surface-variant);
+    margin: 0 4px 4px;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* List Row View (Favorites & Downloads) */
+  .list-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .list-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--surface-container-low);
+    padding: 10px;
+    border-radius: 18px;
+    cursor: pointer;
+    transition: transform var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease;
+  }
+  .list-card:active { transform: scale(0.98); }
+  .list-card.selected { background: var(--primary-container); }
+  .list-thumb {
+    width: 54px;
+    height: 75px;
+    border-radius: 11px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .list-thumb svg { width: 100%; height: 100%; display: block; }
+
+  /* Chips */
+  .chip-row {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 14px 10px;
+    scrollbar-width: none;
+    flex-shrink: 0;
+  }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .m3-chip {
+    border: 1px solid var(--outline-variant);
+    background: var(--surface-container-lowest);
+    color: var(--on-surface-variant);
+    border-radius: 12px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: transform var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease, color var(--dur-effects) ease;
+  }
+  .m3-chip:active { transform: scale(0.94); }
+  .m3-chip.selected {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  /* Detail Hero */
+  .detail-hero {
+    position: relative;
+    padding: 54px 16px 18px;
+    overflow: hidden;
+  }
+  .detail-backdrop {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 26%, var(--surface)), color-mix(in srgb, var(--tertiary) 18%, var(--surface)) 60%, var(--surface));
+    z-index: 0;
+  }
+  .detail-topbar {
+    position: absolute;
+    top: 6px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    z-index: 3;
+  }
+  .detail-header-row {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    gap: 14px;
+    align-items: flex-end;
+  }
+  .detail-cover {
+    width: 118px;
+    height: 165px;
+    border-radius: 18px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 14px 28px rgba(0,0,0,0.28);
+  }
+  .detail-cover svg { width: 100%; height: 100%; display: block; }
+  .connected-cta {
+    display: flex;
+    gap: 4px;
+    padding: 14px 16px 6px;
+  }
+  .cta-primary {
+    flex: 1.5;
+    border: none;
+    background: var(--primary);
+    color: var(--on-primary);
+    height: 48px;
+    border-radius: 24px 8px 8px 24px;
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: transform var(--dur-spatial) var(--spring-spatial), border-radius var(--dur-spatial) var(--spring-spatial);
+  }
+  .cta-primary:active { transform: scale(0.96); border-radius: 16px; }
+  .cta-secondary {
+    flex: 1;
+    border: none;
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    height: 48px;
+    border-radius: 8px 24px 24px 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: transform var(--dur-spatial) var(--spring-spatial);
+  }
+  .cta-secondary:active { transform: scale(0.96); }
+
+  .section-card {
+    background: var(--surface-container-low);
+    border-radius: 22px;
+    padding: 14px;
+    margin: 10px 14px 0;
+  }
+  .section-heading {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--primary);
+    margin: 0 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .tag-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag-pill {
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: var(--surface-container-high);
+    color: var(--on-surface);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .tag-pill span { color: var(--on-surface-variant); font-variant-numeric: tabular-nums; margin-left: 3px; }
+
+  /* Bento Summary & Progress (Downloads) */
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .bento-card {
+    background: var(--surface-container);
+    border-radius: 18px;
+    padding: 10px 12px;
+  }
+  .bento-label { font-size: 11px; color: var(--on-surface-variant); }
+  .bento-value { font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .progress-track {
+    height: 6px;
+    background: var(--surface-container-highest);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 7px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary), var(--tertiary));
+    border-radius: 999px;
+    transition: width 300ms ease;
+  }
+
+  /* Android 16 Grouped Settings Cards (24dp outer, 4dp inner, 2dp gap) */
+  .settings-group-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--primary);
+    margin: 14px 4px 8px;
+  }
+  .a16-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--surface-container-low);
+    border-radius: 24px;
+    padding: 4px;
+  }
+  .a16-item {
+    background: var(--surface-container-high);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background var(--dur-effects) ease, transform var(--dur-spatial) var(--spring-spatial);
+  }
+  .a16-item:hover { background: var(--surface-container); }
+  .a16-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .a16-text { flex: 1; min-width: 0; }
+  .a16-title { font-size: 14.5px; font-weight: 600; }
+  .a16-sub { font-size: 12px; color: var(--on-surface-variant); margin-top: 2px; }
+
+  /* M3 Switch */
+  .m3-switch {
+    width: 52px;
+    height: 32px;
+    border-radius: 999px;
+    background: var(--surface-container-highest);
+    border: 2px solid var(--outline);
+    position: relative;
+    flex-shrink: 0;
+    transition: background var(--dur-effects) ease, border-color var(--dur-effects) ease;
+  }
+  .m3-switch::after {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--outline);
+    top: 6px;
+    left: 6px;
+    transition: transform var(--dur-spatial) var(--spring-spatial), width var(--dur-spatial) var(--spring-spatial), height var(--dur-spatial) var(--spring-spatial), top var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease;
+  }
+  .m3-switch.on {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .m3-switch.on::after {
+    width: 24px;
+    height: 24px;
+    top: 2px;
+    background: var(--on-primary);
+    transform: translateX(18px);
+  }
+
+  /* Reader Screen & Floating Capsule HUD */
+  .reader-canvas {
+    background: #08080B;
+    color: #fff;
+    position: relative;
+  }
+  .reader-page-stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .reader-artwork {
+    width: 100%;
+    max-width: 330px;
+    aspect-ratio: 0.7;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    transition: transform var(--dur-spatial) var(--spring-spatial);
+  }
+  .reader-artwork.zoomed { transform: scale(1.65); }
+  .hud-capsule-top {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    height: 52px;
+    background: var(--hud-bg);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    gap: 4px;
+    z-index: 15;
+    transition: transform var(--dur-spatial) var(--spring-spatial), opacity var(--dur-effects) ease;
+  }
+  .hud-capsule-bottom {
+    position: absolute;
+    bottom: 24px;
+    left: 16px;
+    right: 16px;
+    background: var(--hud-bg);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 28px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 15;
+    transition: transform var(--dur-spatial) var(--spring-spatial), opacity var(--dur-effects) ease;
+  }
+  .hud-hidden .hud-capsule-top { transform: translateY(-80px); opacity: 0; pointer-events: none; }
+  .hud-hidden .hud-capsule-bottom { transform: translateY(120px); opacity: 0; pointer-events: none; }
+  .reader-toast {
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 18;
+    transition: opacity 200ms ease, transform var(--dur-spatial) var(--spring-spatial);
+  }
+  .reader-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Floating Bottom Navigation Bar */
+  .nav-bar-wrap {
+    position: absolute;
+    bottom: 14px;
+    left: 12px;
+    right: 12px;
+    z-index: 30;
+    transition: transform var(--dur-spatial) var(--spring-spatial), opacity var(--dur-effects) ease;
+  }
+  .nav-bar-wrap.hidden {
+    transform: translateY(110px);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .nav-bar {
+    background: color-mix(in srgb, var(--surface-container-high) 88%, transparent);
+    backdrop-filter: blur(20px);
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+    border-radius: 28px;
+    padding: 6px 6px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.16);
+  }
+  .nav-item {
+    border: none;
+    background: transparent;
+    color: var(--on-surface-variant);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 0;
+    cursor: pointer;
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+  .nav-pill {
+    width: 52px;
+    height: 30px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--dur-effects) ease, transform var(--dur-spatial) var(--spring-spatial), color var(--dur-effects) ease;
+  }
+  .nav-item.active .nav-pill {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    transform: scale(1.06);
+  }
+  .nav-item.active { color: var(--on-surface); font-weight: 700; }
+
+  /* Modal Bottom Sheet inside phone */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    z-index: 45;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-effects) ease;
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .bottom-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--surface-container-low);
+    border-radius: 28px 28px 0 0;
+    padding: 12px 16px 28px;
+    z-index: 50;
+    transform: translateY(105%);
+    transition: transform var(--dur-spatial) var(--spring-spatial);
+    max-height: 68%;
+    display: flex;
+    flex-direction: column;
+  }
+  .bottom-sheet.open { transform: translateY(0); }
+  .sheet-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--outline-variant);
+    margin: 0 auto 12px;
+  }
+  .page-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .page-cell {
+    height: 44px;
+    border-radius: 12px;
+    border: none;
+    background: var(--surface-container-high);
+    color: var(--on-surface-variant);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: transform var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease;
+  }
+  .page-cell.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    transform: scale(1.06);
+  }
+
+  /* Gesture Home Pill */
+  .gesture-pill {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 112px;
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--on-surface) 35%, transparent);
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  .range-m3 {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  .tag-alpha-bar {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 8px 14px;
+    background: var(--surface-container);
+    border-radius: 20px;
+    margin: 0 14px 10px;
+    scrollbar-width: none;
+  }
+  .alpha-pill {
+    min-width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    border: none;
+    background: var(--surface-container-high);
+    color: var(--on-surface-variant);
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform var(--dur-spatial) var(--spring-spatial), background var(--dur-effects) ease;
+  }
+  .alpha-pill.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    transform: scale(1.08);
+  }
+</style>
+</head>
+<body data-theme="light" data-seed="violet" data-motion="spring">
+
+<aside class="studio-panel">
+  <span class="studio-badge">NhViwer · Material 3 Expressive</span>
+  <h1 class="studio-title" id="studioTitle">最新安卓审美 UI 与动效原型</h1>
+  <p class="studio-desc" id="studioDesc">不修改现有源码的可交互设计原型。涵盖动态取色层级、Spring 物理弹簧、胶囊悬浮阅读 HUD 与 Android 16 分组设置卡片。</p>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label" id="lblAppearance">主题明暗 / Appearance</div>
+    <div class="ctrl-row">
+      <button class="studio-btn active" id="btnLight" onclick="setTheme('light')">☀ Light</button>
+      <button class="studio-btn" id="btnDark" onclick="setTheme('dark')">🌙 Dark</button>
+      <button class="studio-btn" id="btnLang" onclick="toggleLang()">🌐 简中 / EN</button>
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label" id="lblDynamic">Material You 动态色板</div>
+    <div class="ctrl-row">
+      <button class="studio-btn active" data-seed-btn="violet" onclick="setSeed('violet')"><span class="seed-dot" style="background:#6750A4"></span>Violet</button>
+      <button class="studio-btn" data-seed-btn="sakura" onclick="setSeed('sakura')"><span class="seed-dot" style="background:#A6335D"></span>Sakura</button>
+      <button class="studio-btn" data-seed-btn="teal" onclick="setSeed('teal')"><span class="seed-dot" style="background:#006874"></span>Teal</button>
+      <button class="studio-btn" data-seed-btn="sage" onclick="setSeed('sage')"><span class="seed-dot" style="background:#3A691E"></span>Sage</button>
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label" id="lblMotion">动效物理感 / Motion</div>
+    <div class="ctrl-row">
+      <button class="studio-btn active" id="btnMotionSpring" onclick="setMotion('spring')">Spring Expressive</button>
+      <button class="studio-btn" id="btnMotionReduced" onclick="setMotion('reduced')">Reduced Motion</button>
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <div class="ctrl-label" id="lblScreens">直达界面 / Jump to Screen</div>
+    <div class="ctrl-row">
+      <button class="studio-btn" onclick="goTab('home')">Discover</button>
+      <button class="studio-btn" onclick="goTab('browse')">Tags</button>
+      <button class="studio-btn" onclick="openDetail(0)">Detail</button>
+      <button class="studio-btn" onclick="openReader()">Reader HUD</button>
+      <button class="studio-btn" onclick="goTab('favorites')">Favorites</button>
+      <button class="studio-btn" onclick="goTab('downloads')">Downloads</button>
+      <button class="studio-btn" onclick="goTab('settings')">Settings (A16)</button>
+    </div>
+  </div>
+
+  <div class="studio-tips" id="studioTips">
+    <b>交互提示：</b><br>
+    • 点击首页顶部<b>搜索框</b>体验胶囊展开与快捷标签语法。<br>
+    • 点击任意封面进入 <b>Detail Hero</b>，再点「开始阅读」进入 <b>Reader HUD</b>。<br>
+    • 阅读器内<b>单击</b>隐藏/显示胶囊 HUD，<b>双击</b>弹簧缩放，点击右下页码打开跳页面板。<br>
+    • 在<b>收藏页</b>切换网格/列表或点击右上角多选；在<b>设置页</b>直接拨动 Switch 实时换肤。
+  </div>
+</aside>
+
+<main class="phone-shell">
+  <div class="phone-screen" id="phoneScreen">
+    <div class="status-bar" id="statusBar">
+      <span>22:48</span>
+      <div class="camera-cutout"></div>
+      <div class="status-icons">
+        <span>5G</span>
+        <span>▮▮▮</span>
+        <span>94%</span>
+      </div>
+    </div>
+
+    <div class="viewport">
+      <!-- 1. HOME / DISCOVER -->
+      <section class="screen active" id="screen-home">
+        <div class="top-bar">
+          <h2 class="top-title" data-i18n="discover">发现</h2>
+          <button class="icon-btn tonal" title="History" onclick="showToast(t('historyToast'))">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+          </button>
+          <button class="icon-btn tonal" title="Random" onclick="openDetail(Math.floor(Math.random()*GALLERIES.length))">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM7.5 18c-.83 0-1.5-.67-1.5-1.5S6.67 15 7.5 15s1.5.67 1.5 1.5S8.33 18 7.5 18zm0-9C6.67 9 6 8.33 6 7.5S6.67 6 7.5 6 9 6.67 9 7.5 8.33 9 7.5 9zm4.5 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm0-9c-.83 0-1.5-.67-1.5-1.5S15.67 6 16.5 6s1.5.67 1.5 1.5S17.33 9 16.5 9z"/></svg>
+          </button>
+        </div>
+
+        <div class="search-pill-wrap">
+          <div class="search-pill" id="searchPill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="var(--on-surface-variant)"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input class="search-input" id="homeSearchInput" data-i18n-placeholder="searchHint" placeholder="搜索标题、tag:、artist: ..." onfocus="openSearchMode(true)" oninput="filterHomeGrid()" />
+            <button class="icon-btn" id="btnClearSearch" style="display:none;width:32px;height:32px" onclick="clearSearchInput()">✕</button>
+            <button class="icon-btn" id="btnCancelSearch" style="display:none;width:auto;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--primary)" onclick="openSearchMode(false)" data-i18n="cancel">取消</button>
+          </div>
+        </div>
+
+        <div class="search-chips-tray" id="searchChipsTray">
+          <button class="m3-chip" onclick="appendQuery('tag:')">tag:</button>
+          <button class="m3-chip" onclick="appendQuery('artist:')">artist:</button>
+          <button class="m3-chip" onclick="appendQuery('language:chinese ')">language:chinese</button>
+          <button class="m3-chip" onclick="appendQuery('parody:')">parody:</button>
+        </div>
+
+        <div class="segmented-wrap" id="feedSegmented" data-index="0">
+          <div class="segmented-indicator"></div>
+          <button class="seg-btn active" onclick="switchFeed(0)" data-i18n="latest">最新上传</button>
+          <button class="seg-btn" onclick="switchFeed(1)" data-i18n="popular">最多收藏</button>
+        </div>
+
+        <div class="scroll-area">
+          <div class="gallery-grid" id="homeGrid"></div>
+        </div>
+      </section>
+
+      <!-- 2. TAG BROWSE -->
+      <section class="screen" id="screen-browse">
+        <div class="top-bar">
+          <h2 class="top-title" data-i18n="browse">标签索引</h2>
+          <span style="font-size:12px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums" id="tagLoadedCount">12 / 14,820</span>
+        </div>
+        <div class="tag-alpha-bar" id="alphaBar"></div>
+        <div class="scroll-area">
+          <div class="gallery-grid" id="tagGrid"></div>
+        </div>
+      </section>
+
+      <!-- 3. FAVORITES -->
+      <section class="screen" id="screen-favorites">
+        <div class="top-bar" id="favTopBar">
+          <button class="icon-btn" id="favExitSel" style="display:none" onclick="clearFavSelection()">✕</button>
+          <h2 class="top-title" id="favTitle">收藏 (4)</h2>
+          <button class="icon-btn" id="favActionDownload" style="display:none" onclick="showToast(t('queuedToast'))">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
+          </button>
+          <button class="icon-btn" id="favSelectToggle" onclick="toggleFavSelectMode()" title="Select">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41zM.41 13.41L6 19l1.41-1.41L1.83 12 .41 13.41z"/></svg>
+          </button>
+          <button class="icon-btn" onclick="toggleFavView()">
+            <svg id="favViewIcon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+          </button>
+        </div>
+        <div class="chip-row" id="favFolderChips">
+          <button class="m3-chip selected" onclick="selectFolder(this)">全部 4</button>
+          <button class="m3-chip" onclick="selectFolder(this)">📁 默认收藏 2</button>
+          <button class="m3-chip" onclick="selectFolder(this)">📁 精挑细选 2</button>
+        </div>
+        <div class="scroll-area" id="favContent"></div>
+      </section>
+
+      <!-- 4. DOWNLOADS -->
+      <section class="screen" id="screen-downloads">
+        <div class="top-bar">
+          <h2 class="top-title" data-i18n="downloads">下载 (3)</h2>
+          <button class="icon-btn" onclick="showToast(t('scanToast'))">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>
+          </button>
+        </div>
+        <div class="scroll-area">
+          <div class="bento-grid">
+            <div class="bento-card">
+              <div class="bento-label" data-i18n="tasks">任务</div>
+              <div class="bento-value">3</div>
+            </div>
+            <div class="bento-card">
+              <div class="bento-label" data-i18n="active">进行中</div>
+              <div class="bento-value" style="color:var(--primary)">1</div>
+            </div>
+            <div class="bento-card">
+              <div class="bento-label" data-i18n="storage">已用空间</div>
+              <div class="bento-value">186 MB</div>
+            </div>
+          </div>
+
+          <div class="section-heading" style="margin-top:6px" data-i18n="runningBucket">下载中 · 1</div>
+          <div class="list-stack" style="margin-bottom:14px">
+            <div class="list-card" onclick="toggleDownloadPause()">
+              <div class="list-thumb" id="dlThumb0"></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Stellar Atelier — Palette Sketchbook</div>
+                <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:2px;font-variant-numeric:tabular-nums" id="dlStatusText">18 / 28 页 · 42.6 MB</div>
+                <div class="progress-track"><div class="progress-fill" id="dlProgressFill" style="width:64%"></div></div>
+              </div>
+              <button class="icon-btn tonal" id="dlPauseBtn">⏸</button>
+            </div>
+          </div>
+
+          <div class="section-heading" data-i18n="doneBucket">已完成 · 2</div>
+          <div class="list-stack" id="doneDownloads"></div>
+        </div>
+      </section>
+
+      <!-- 5. SETTINGS (Android 16 Grouped Cards) -->
+      <section class="screen" id="screen-settings">
+        <div class="top-bar">
+          <h2 class="top-title" data-i18n="settings">设置</h2>
+        </div>
+        <div class="scroll-area">
+          <div class="settings-group-label" data-i18n="secAppearance">外观与动态取色</div>
+          <div class="a16-group">
+            <div class="a16-item" onclick="setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark')">
+              <div class="a16-icon">🌙</div>
+              <div class="a16-text">
+                <div class="a16-title" data-i18n="darkMode">深色模式</div>
+                <div class="a16-sub" data-i18n="darkModeSub">跟随夜间审美或强制深色表面</div>
+              </div>
+              <div class="m3-switch" id="swDark"></div>
+            </div>
+            <div class="a16-item" onclick="cycleSeed()">
+              <div class="a16-icon">🎨</div>
+              <div class="a16-text">
+                <div class="a16-title" data-i18n="dynamicColor">Material You 动态主题色</div>
+                <div class="a16-sub" id="seedNameSub">当前：Violet · 点击轮换壁纸色板</div>
+              </div>
+              <div class="m3-switch on" id="swDynamic"></div>
+            </div>
+            <div class="a16-item" onclick="toggleLang()">
+              <div class="a16-icon">🌐</div>
+              <div class="a16-text">
+                <div class="a16-title" data-i18n="language">界面语言 / Language</div>
+                <div class="a16-sub" id="langSub">简体中文（支持即时切换）</div>
+              </div>
+              <span style="font-size:12px;font-weight:700;color:var(--primary)">切换</span>
+            </div>
+          </div>
+
+          <div class="settings-group-label" data-i18n="secReading">阅读器行为</div>
+          <div class="a16-group">
+            <div class="a16-item" style="flex-direction:column;align-items:stretch;gap:10px;cursor:default">
+              <div style="display:flex;align-items:center;gap:12px">
+                <div class="a16-icon">📖</div>
+                <div class="a16-text">
+                  <div class="a16-title" data-i18n="readerLayout">默认阅读排版</div>
+                  <div class="a16-sub" id="layoutSub">横向翻页 (RTL 日漫方向)</div>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <button class="m3-chip selected" onclick="pickLayout(this,'横向翻页')">横向翻页</button>
+                <button class="m3-chip" onclick="pickLayout(this,'双页跨页')">双页跨页</button>
+                <button class="m3-chip" onclick="pickLayout(this,'竖向翻页')">竖向翻页</button>
+                <button class="m3-chip" onclick="pickLayout(this,'连续滚动')">连续滚动</button>
+              </div>
+            </div>
+            <div class="a16-item" onclick="this.querySelector('.m3-switch').classList.toggle('on')">
+              <div class="a16-icon">🔊</div>
+              <div class="a16-text">
+                <div class="a16-title" data-i18n="volPaging">音量键翻页</div>
+                <div class="a16-sub" data-i18n="volPagingSub">音量上 = 上一页，音量下 = 下一页</div>
+              </div>
+              <div class="m3-switch on"></div>
+            </div>
+            <div class="a16-item" style="flex-direction:column;align-items:stretch;gap:6px;cursor:default">
+              <div style="display:flex;justify-content:space-between;font-size:13.5px;font-weight:600">
+                <span data-i18n="preload">预加载页数</span>
+                <span style="color:var(--primary);font-variant-numeric:tabular-nums" id="preloadVal">3 页</span>
+              </div>
+              <input class="range-m3" type="range" min="1" max="8" value="3" oninput="document.getElementById('preloadVal').textContent=this.value+' 页'" />
+            </div>
+          </div>
+
+          <div class="settings-group-label" data-i18n="secNetwork">连接与下载</div>
+          <div class="a16-group">
+            <div class="a16-item" onclick="showToast(t('directOkToast'))">
+              <div class="a16-icon">⚡</div>
+              <div class="a16-text">
+                <div class="a16-title" data-i18n="directMode">直连模式 (nhentai.net)</div>
+                <div class="a16-sub">点击检测连通性 · 内置 12 req/min 限流</div>
+              </div>
+              <span style="font-size:12px;font-weight:700;color:var(--primary)">测试</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. DETAIL OVERLAY -->
+      <section class="screen overlay-screen" id="screen-detail">
+        <div class="scroll-area" style="padding:0 0 40px">
+          <div class="detail-hero">
+            <div class="detail-backdrop"></div>
+            <div class="detail-topbar">
+              <button class="icon-btn tonal" onclick="closeDetail()">←</button>
+              <button class="icon-btn tonal" id="detailFavBtn" onclick="toggleDetailFav()">♡</button>
+            </div>
+            <div class="detail-header-row">
+              <div class="detail-cover" id="detailCover"></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:16px;font-weight:700;line-height:1.3" id="detailTitle">Title</div>
+                <div style="font-size:12px;color:var(--on-surface-variant);margin-top:4px" id="detailSub">Original Title</div>
+                <div style="display:inline-flex;gap:8px;margin-top:10px;padding:4px 10px;border-radius:999px;background:var(--surface-container-high);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums" id="detailStats"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="connected-cta">
+            <button class="cta-primary" onclick="openReader()">▶ <span data-i18n="startRead">开始阅读</span></button>
+            <button class="cta-secondary" onclick="showToast(t('queuedToast'))">⬇ <span data-i18n="downloadBtn">下载</span></button>
+          </div>
+
+          <div class="section-card">
+            <div class="section-heading" data-i18n="tagsGroup">标签与作者</div>
+            <div class="tag-wrap" id="detailTags"></div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-heading" data-i18n="commentsGroup">评论区 (PoW 支持)</div>
+            <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+              <div style="background:var(--surface-container);padding:10px 12px;border-radius:14px">
+                <div style="font-size:11px;color:var(--on-surface-variant);margin-bottom:3px">Akira_09 · 2h ago</div>
+                <div>色彩和分镜节奏非常舒服，新版的阅读器缩放体验也很顺滑！</div>
+              </div>
+              <div style="background:var(--surface-container);padding:10px 12px;border-radius:14px">
+                <div style="font-size:11px;color:var(--on-surface-variant);margin-bottom:3px">Mika_Studio · 1d ago</div>
+                <div>封面质感好评，Material You 取色很协调。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. READER OVERLAY -->
+      <section class="screen overlay-screen reader-canvas" id="screen-reader">
+        <div class="hud-capsule-top">
+          <button class="icon-btn" style="color:#fff" onclick="closeReader()">←</button>
+          <div style="flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px" id="readerTitle">Reading</div>
+          <button class="icon-btn" style="color:#fff" onclick="toggleReaderZoom()" title="Zoom">🔍</button>
+          <button class="icon-btn" style="color:#fff" onclick="showReaderToast('当前页已刷新')" title="Refresh">↻</button>
+          <button class="icon-btn" style="color:#fff" onclick="cycleReaderLayout()" title="Layout">⊞</button>
+        </div>
+
+        <div class="reader-toast" id="readerToast">横向翻页 · RTL</div>
+
+        <div class="reader-page-stage" id="readerStage" onclick="handleReaderTap(event)" ondblclick="toggleReaderZoom()">
+          <div class="reader-artwork" id="readerArtwork"></div>
+        </div>
+
+        <div class="hud-capsule-bottom">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px">
+            <span style="opacity:0.8" id="readerLayoutLabel">横向翻页 · RTL</span>
+            <button style="border:none;background:rgba(255,255,255,0.14);color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums" onclick="openPageSheet()" id="readerPageBadge">1 / 28</button>
+          </div>
+          <input class="range-m3" id="readerSlider" type="range" min="1" max="28" value="1" oninput="setReaderPage(Number(this.value))" />
+        </div>
+      </section>
+    </div>
+
+    <!-- Floating Bottom Navigation Bar -->
+    <div class="nav-bar-wrap" id="bottomNavWrap">
+      <nav class="nav-bar">
+        <button class="nav-item active" data-tab="home" onclick="goTab('home')">
+          <div class="nav-pill">⌂</div>
+          <span data-i18n="navHome">首页</span>
+        </button>
+        <button class="nav-item" data-tab="browse" onclick="goTab('browse')">
+          <div class="nav-pill">🏷</div>
+          <span data-i18n="navBrowse">分类</span>
+        </button>
+        <button class="nav-item" data-tab="favorites" onclick="goTab('favorites')">
+          <div class="nav-pill">♥</div>
+          <span data-i18n="navFav">收藏</span>
+        </button>
+        <button class="nav-item" data-tab="downloads" onclick="goTab('downloads')">
+          <div class="nav-pill">⬇</div>
+          <span data-i18n="navDl">下载</span>
+        </button>
+        <button class="nav-item" data-tab="settings" onclick="goTab('settings')">
+          <div class="nav-pill">⚙</div>
+          <span data-i18n="navSet">设置</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Page Picker Bottom Sheet -->
+    <div class="sheet-backdrop" id="sheetBackdrop" onclick="closePageSheet()"></div>
+    <div class="bottom-sheet" id="pageSheet">
+      <div class="sheet-handle"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span style="font-size:16px;font-weight:700" data-i18n="jumpPage">跳到指定页</span>
+        <span style="font-size:12px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums" id="sheetCounter">1 / 28</span>
+      </div>
+      <div class="page-grid" id="pageGrid"></div>
+    </div>
+
+    <!-- Global Toast inside Phone -->
+    <div id="appToast" style="position:absolute;bottom:92px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--on-surface);color:var(--surface);padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;z-index:70;transition:opacity 200ms ease, transform var(--dur-spatial) var(--spring-spatial);white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,0.3)"></div>
+
+    <div class="gesture-pill"></div>
+  </div>
+</main>
+
+<script>
+  const GALLERIES = [
+    { id: 512041, title: "Stellar Atelier — Palette Sketchbook", sub: "星辰画室：色彩草图集", pages: 28, favs: 4280, tags: [["artist","hoshino",42],["tag","full color",1890],["language","chinese",9400],["category","artbook",310]], pal: ["#4F378B","#D0BCFF","#F2B8B5"] },
+    { id: 511902, title: "Monochrome Rain & Neon Alley", sub: "雨夜霓虹短篇集", pages: 36, favs: 3190, tags: [["artist","kurokawa",19],["tag","cyberpunk",540],["language","japanese",62000]], pal: ["#004F58","#4FD8EB","#BAC6EA"] },
+    { id: 511788, title: "Botanical Greenhouse Notes", sub: "温室植物观察手札", pages: 22, favs: 2840, tags: [["artist","midori",27],["tag","slice of life",720],["language","english",21000]], pal: ["#245105","#9FD57C","#BCEBEB"] },
+    { id: 511650, title: "Crimson Dusk — Autumn Illustration", sub: "绯色黄昏画集", pages: 44, favs: 6150, tags: [["artist","akane",63],["tag","illustration",1200],["language","chinese",9400]], pal: ["#871945","#FFB1C8","#FFDCBE"] },
+    { id: 511510, title: "Paper Lantern Festival Anthology", sub: "纸灯祭典合志", pages: 52, favs: 5012, tags: [["group","lantern-works",15],["parody","original",18400],["language","translated",34000]], pal: ["#633B48","#EFB8C8","#EADDFF"] },
+    { id: 511399, title: "Midnight Observatory Vol.4", sub: "午夜天文台 第四辑", pages: 30, favs: 1980, tags: [["artist","sora",11],["tag","anthology",490],["language","japanese",62000]], pal: ["#2B3A67","#9BB1FF","#C8D6FF"] }
+  ];
+
+  const I18N = {
+    zh: {
+      discover: "发现", searchHint: "搜索标题、tag:、artist: ...", cancel: "取消",
+      latest: "最新上传", popular: "最多收藏", browse: "标签索引", downloads: "下载 (3)",
+      tasks: "任务", active: "进行中", storage: "已用空间", runningBucket: "下载中 · 1", doneBucket: "已完成 · 2",
+      secAppearance: "外观与动态取色", darkMode: "深色模式", darkModeSub: "跟随夜间审美或强制深色表面",
+      dynamicColor: "Material You 动态主题色", language: "界面语言 / Language",
+      secReading: "阅读器行为", readerLayout: "默认阅读排版", volPaging: "音量键翻页",
+      volPagingSub: "音量上 = 上一页，音量下 = 下一页", preload: "预加载页数", secNetwork: "连接与下载",
+      directMode: "直连模式 (nhentai.net)", startRead: "开始阅读", downloadBtn: "下载",
+      tagsGroup: "标签与作者", commentsGroup: "评论区 (PoW 支持)", jumpPage: "跳到指定页",
+      navHome: "首页", navBrowse: "分类", navFav: "收藏", navDl: "下载", navSet: "设置",
+      historyToast: "已打开阅读历史记录", queuedToast: "已加入下载队列", scanToast: "正在扫描本地下载目录…",
+      directOkToast: "直连 nhentai.net 正常 ✓"
+    },
+    en: {
+      discover: "Discover", searchHint: "Search title, tag:, artist: ...", cancel: "Cancel",
+      latest: "Latest", popular: "Most Favorites", browse: "Tags", downloads: "Downloads (3)",
+      tasks: "Tasks", active: "Active", storage: "Storage", runningBucket: "Downloading · 1", doneBucket: "Completed · 2",
+      secAppearance: "Appearance & Dynamic Color", darkMode: "Dark Mode", darkModeSub: "Rich tonal dark surface hierarchy",
+      dynamicColor: "Material You Dynamic Color", language: "Language",
+      secReading: "Reader Behavior", readerLayout: "Default Layout", volPaging: "Volume Key Paging",
+      volPagingSub: "Volume Up = Prev, Volume Down = Next", preload: "Preload Pages", secNetwork: "Network & Storage",
+      directMode: "Direct Mode (nhentai.net)", startRead: "Start Reading", downloadBtn: "Download",
+      tagsGroup: "Tags & Artists", commentsGroup: "Comments (PoW Ready)", jumpPage: "Jump to Page",
+      navHome: "Home", navBrowse: "Browse", navFav: "Favorites", navDl: "Downloads", navSet: "Settings",
+      historyToast: "Opened Reading History", queuedToast: "Added to download queue", scanToast: "Scanning local library…",
+      directOkToast: "Direct connection OK ✓"
+    }
+  };
+
+  let state = {
+    lang: "zh",
+    tab: "home",
+    feed: 0,
+    favIds: new Set([512041, 511788, 511650, 511510]),
+    favGrid: true,
+    favSelectMode: false,
+    favSelected: new Set(),
+    activeDetailIdx: 0,
+    readerPage: 1,
+    readerTotal: 28,
+    readerZoom: false,
+    readerLayoutIdx: 0,
+    dlPaused: false,
+    alpha: "A"
+  };
+
+  const t = (k) => I18N[state.lang][k] || k;
+
+  function coverSvg(pal, idx, pageNum = null) {
+    const [c1, c2, c3] = pal;
+    const pText = pageNum ? `<text x="150" y="388" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="18" font-weight="700" font-family="sans-serif">PAGE ${pageNum}</text>` : "";
+    return `<svg viewBox="0 0 300 416" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="g${idx}_${pageNum||0}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${c1}"/><stop offset="55%" stop-color="${c2}"/><stop offset="100%" stop-color="${c3}"/>
+        </linearGradient>
+      </defs>
+      <rect width="300" height="416" fill="url(#g${idx}_${pageNum||0})"/>
+      <circle cx="${80 + (idx*37)%140}" cy="${110 + (idx*29)%90}" r="76" fill="rgba(255,255,255,0.22)"/>
+      <path d="M0 320 Q150 ${220 + (idx%3)*26} 300 300 L300 416 L0 416 Z" fill="rgba(16,14,24,0.34)"/>
+      <rect x="24" y="28" width="54" height="6" rx="3" fill="rgba(255,255,255,0.55)"/>
+      <rect x="24" y="42" width="32" height="6" rx="3" fill="rgba(255,255,255,0.35)"/>
+      ${pText}
+    </svg>`;
+  }
+
+  function renderHome() {
+    const q = document.getElementById("homeSearchInput").value.trim().toLowerCase();
+    document.getElementById("btnClearSearch").style.display = q ? "inline-flex" : "none";
+    let list = [...GALLERIES];
+    if (state.feed === 1) list.sort((a,b) => b.favs - a.favs);
+    if (q) list = list.filter(g => g.title.toLowerCase().includes(q) || g.sub.toLowerCase().includes(q) || g.tags.some(tg => tg.join(":").includes(q)));
+    const grid = document.getElementById("homeGrid");
+    grid.innerHTML = list.map((g, i) => {
+      const idx = GALLERIES.indexOf(g);
+      const isFav = state.favIds.has(g.id);
+      return `<div class="gallery-card" style="animation-delay:${i*45}ms" onclick="openDetail(${idx})">
+        <div class="cover-box">
+          ${coverSvg(g.pal, idx)}
+          <div class="cover-scrim"></div>
+          <span class="page-pill">${g.pages}P</span>
+          ${isFav ? '<span class="fav-badge">♥</span>' : ''}
+        </div>
+        <div class="card-title">${g.title}</div>
+        <div class="card-meta"><span>#${g.id}</span><span>♥ ${g.favs.toLocaleString()}</span></div>
+      </div>`;
+    }).join("") || `<div style="grid-column:1/-1;text-align:center;padding:48px 16px;color:var(--on-surface-variant)">No results for "${q}"</div>`;
+  }
+
+  function renderBrowse() {
+    const letters = ["#","A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T"];
+    document.getElementById("alphaBar").innerHTML = letters.map(l =>
+      `<button class="alpha-pill ${state.alpha===l?'active':''}" onclick="state.alpha='${l}';renderBrowse()">${l}</button>`
+    ).join("");
+    const sampleTags = ["anthology","artbook","atelier","azur","aqua","anime","armor","autumn","archive","angel","apron","adventure"]
+      .map((name, i) => ({ name: (state.alpha === "#" ? "2026-" : state.alpha.toLowerCase() + "-") + name, count: 120 + i * 73 }));
+    document.getElementById("tagGrid").innerHTML = sampleTags.map((tg, i) => `
+      <div class="gallery-card" style="padding:12px;animation-delay:${i*25}ms" onclick="goTab('home');document.getElementById('homeSearchInput').value='tag:${tg.name}';openSearchMode(true);filterHomeGrid()">
+        <div style="font-size:13.5px;font-weight:700">${tg.name}</div>
+        <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:4px;font-variant-numeric:tabular-nums">${tg.count} works</div>
+      </div>
+    `).join("");
+  }
+
+  function renderFavorites() {
+    const favItems = GALLERIES.filter(g => state.favIds.has(g.id));
+    const selCount = state.favSelected.size;
+    document.getElementById("favTitle").textContent = state.favSelectMode
+      ? (state.lang === "zh" ? `已选 ${selCount} 项` : `${selCount} selected`)
+      : (state.lang === "zh" ? `收藏 (${favItems.length})` : `Favorites (${favItems.length})`);
+    document.getElementById("favExitSel").style.display = state.favSelectMode ? "inline-flex" : "none";
+    document.getElementById("favActionDownload").style.display = state.favSelectMode && selCount > 0 ? "inline-flex" : "none";
+
+    const box = document.getElementById("favContent");
+    if (state.favGrid) {
+      box.innerHTML = `<div class="gallery-grid">` + favItems.map((g, i) => {
+        const idx = GALLERIES.indexOf(g);
+        const sel = state.favSelected.has(g.id);
+        return `<div class="gallery-card ${sel?'selected':''}" style="animation-delay:${i*35}ms" onclick="onFavCardClick(${idx},${g.id})">
+          <div class="cover-box">
+            ${coverSvg(g.pal, idx)}
+            <div class="cover-scrim"></div>
+            <span class="page-pill">${g.pages}P</span>
+            ${sel ? '<div class="select-overlay"><span style="font-size:26px">✔</span></div>' : ''}
+          </div>
+          <div class="card-title">${g.title}</div>
+          <div class="card-meta"><span>${g.pages}P</span><span>♥ ${g.favs}</span></div>
+        </div>`;
+      }).join("") + `</div>`;
+    } else {
+      box.innerHTML = `<div class="list-stack">` + favItems.map(g => {
+        const idx = GALLERIES.indexOf(g);
+        const sel = state.favSelected.has(g.id);
+        return `<div class="list-card ${sel?'selected':''}" onclick="onFavCardClick(${idx},${g.id})">
+          <div class="list-thumb">${coverSvg(g.pal, idx)}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${g.title}</div>
+            <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:2px">${g.sub}</div>
+            <div style="font-size:11px;color:var(--on-surface-variant);margin-top:4px;font-variant-numeric:tabular-nums">${g.pages}P · ♥ ${g.favs}</div>
+          </div>
+          ${state.favSelectMode ? `<span style="font-size:18px;color:var(--primary)">${sel?'◉':'○'}</span>` : ''}
+        </div>`;
+      }).join("") + `</div>`;
+    }
+  }
+
+  function renderDownloads() {
+    document.getElementById("dlThumb0").innerHTML = coverSvg(GALLERIES[0].pal, 0);
+    document.getElementById("doneDownloads").innerHTML = [1, 2].map(i => {
+      const g = GALLERIES[i];
+      return `<div class="list-card" onclick="openDetail(${i})">
+        <div class="list-thumb">${coverSvg(g.pal, i)}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${g.title}</div>
+          <div style="font-size:11.5px;color:var(--on-surface-variant);margin-top:3px;font-variant-numeric:tabular-nums">${g.pages} / ${g.pages} 页 · ${(g.pages * 2.1).toFixed(1)} MB</div>
+        </div>
+        <span style="padding:4px 10px;border-radius:999px;background:var(--primary-container);color:var(--on-primary-container);font-size:11px;font-weight:700">✓</span>
+      </div>`;
+    }).join("");
+  }
+
+  function onFavCardClick(idx, id) {
+    if (state.favSelectMode) {
+      if (state.favSelected.has(id)) state.favSelected.delete(id);
+      else state.favSelected.add(id);
+      renderFavorites();
+    } else {
+      openDetail(idx);
+    }
+  }
+  function toggleFavSelectMode() {
+    state.favSelectMode = !state.favSelectMode;
+    if (!state.favSelectMode) state.favSelected.clear();
+    renderFavorites();
+  }
+  function clearFavSelection() {
+    state.favSelectMode = false;
+    state.favSelected.clear();
+    renderFavorites();
+  }
+  function toggleFavView() {
+    state.favGrid = !state.favGrid;
+    renderFavorites();
+  }
+  function selectFolder(btn) {
+    document.querySelectorAll("#favFolderChips .m3-chip").forEach(c => c.classList.remove("selected"));
+    btn.classList.add("selected");
+  }
+
+  function goTab(tab) {
+    closeDetail();
+    closeReader();
+    state.tab = tab;
+    document.querySelectorAll(".screen:not(.overlay-screen)").forEach(s => s.classList.remove("active"));
+    document.getElementById("screen-" + tab).classList.add("active");
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.tab === tab));
+    document.getElementById("bottomNavWrap").classList.remove("hidden");
+  }
+
+  function openSearchMode(open) {
+    const pill = document.getElementById("searchPill");
+    const tray = document.getElementById("searchChipsTray");
+    const cancelBtn = document.getElementById("btnCancelSearch");
+    pill.classList.toggle("focused", open);
+    tray.classList.toggle("open", open);
+    cancelBtn.style.display = open ? "inline-flex" : "none";
+    if (!open) {
+      document.getElementById("homeSearchInput").value = "";
+      document.getElementById("homeSearchInput").blur();
+      renderHome();
+    }
+  }
+  function clearSearchInput() {
+    const inp = document.getElementById("homeSearchInput");
+    inp.value = "";
+    inp.focus();
+    renderHome();
+  }
+  function appendQuery(prefix) {
+    const inp = document.getElementById("homeSearchInput");
+    inp.value = (inp.value.trimEnd() + " " + prefix).trimStart();
+    inp.focus();
+    renderHome();
+  }
+  function filterHomeGrid() { renderHome(); }
+  function switchFeed(idx) {
+    state.feed = idx;
+    const seg = document.getElementById("feedSegmented");
+    seg.dataset.index = String(idx);
+    seg.querySelectorAll(".seg-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+    renderHome();
+  }
+
+  function openDetail(idx) {
+    state.activeDetailIdx = idx;
+    const g = GALLERIES[idx];
+    document.getElementById("detailCover").innerHTML = coverSvg(g.pal, idx);
+    document.getElementById("detailTitle").textContent = g.title;
+    document.getElementById("detailSub").textContent = g.sub;
+    document.getElementById("detailStats").textContent = `${g.pages} P · ♥ ${g.favs.toLocaleString()} · 💬 12`;
+    document.getElementById("detailFavBtn").textContent = state.favIds.has(g.id) ? "♥" : "♡";
+    document.getElementById("detailFavBtn").style.color = state.favIds.has(g.id) ? "var(--primary)" : "var(--on-surface)";
+    document.getElementById("detailTags").innerHTML = g.tags.map(([type, name, count]) =>
+      `<span class="tag-pill">${type}:${name}<span>${count}</span></span>`
+    ).join("");
+    document.getElementById("screen-detail").classList.add("active");
+    document.getElementById("bottomNavWrap").classList.add("hidden");
+  }
+  function closeDetail() {
+    document.getElementById("screen-detail").classList.remove("active");
+    if (!document.getElementById("screen-reader").classList.contains("active")) {
+      document.getElementById("bottomNavWrap").classList.remove("hidden");
+    }
+  }
+  function toggleDetailFav() {
+    const g = GALLERIES[state.activeDetailIdx];
+    if (state.favIds.has(g.id)) state.favIds.delete(g.id);
+    else state.favIds.add(g.id);
+    openDetail(state.activeDetailIdx);
+    renderHome();
+    renderFavorites();
+  }
+
+  function openReader() {
+    const g = GALLERIES[state.activeDetailIdx];
+    state.readerTotal = g.pages;
+    state.readerPage = 1;
+    state.readerZoom = false;
+    document.getElementById("readerTitle").textContent = g.title;
+    document.getElementById("readerSlider").max = g.pages;
+    setReaderPage(1);
+    document.getElementById("screen-reader").classList.remove("hud-hidden");
+    document.getElementById("screen-reader").classList.add("active");
+    document.getElementById("bottomNavWrap").classList.add("hidden");
+    document.getElementById("statusBar").style.color = "#fff";
+  }
+  function closeReader() {
+    document.getElementById("screen-reader").classList.remove("active");
+    document.getElementById("statusBar").style.color = "";
+    if (!document.getElementById("screen-detail").classList.contains("active")) {
+      document.getElementById("bottomNavWrap").classList.remove("hidden");
+    }
+  }
+  function setReaderPage(p) {
+    state.readerPage = Math.max(1, Math.min(state.readerTotal, p));
+    const g = GALLERIES[state.activeDetailIdx];
+    document.getElementById("readerArtwork").innerHTML = coverSvg(g.pal, state.activeDetailIdx, state.readerPage);
+    document.getElementById("readerPageBadge").textContent = `${state.readerPage} / ${state.readerTotal}`;
+    document.getElementById("readerSlider").value = state.readerPage;
+  }
+  function handleReaderTap(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < rect.width * 0.28) setReaderPage(state.readerPage + 1);
+    else if (x > rect.width * 0.72) setReaderPage(state.readerPage - 1);
+    else document.getElementById("screen-reader").classList.toggle("hud-hidden");
+  }
+  function toggleReaderZoom() {
+    state.readerZoom = !state.readerZoom;
+    document.getElementById("readerArtwork").classList.toggle("zoomed", state.readerZoom);
+  }
+  const LAYOUTS = ["横向翻页 · RTL", "双页跨页 · RTL", "竖向翻页", "连续滚动"];
+  function cycleReaderLayout() {
+    state.readerLayoutIdx = (state.readerLayoutIdx + 1) % LAYOUTS.length;
+    const label = LAYOUTS[state.readerLayoutIdx];
+    document.getElementById("readerLayoutLabel").textContent = label;
+    showReaderToast(label);
+  }
+  function showReaderToast(msg) {
+    const el = document.getElementById("readerToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 1400);
+  }
+  function openPageSheet() {
+    document.getElementById("sheetCounter").textContent = `${state.readerPage} / ${state.readerTotal}`;
+    document.getElementById("pageGrid").innerHTML = Array.from({length: state.readerTotal}, (_, i) => {
+      const p = i + 1;
+      return `<button class="page-cell ${p===state.readerPage?'active':''}" onclick="setReaderPage(${p});closePageSheet()">${p}</button>`;
+    }).join("");
+    document.getElementById("sheetBackdrop").classList.add("open");
+    document.getElementById("pageSheet").classList.add("open");
+  }
+  function closePageSheet() {
+    document.getElementById("sheetBackdrop").classList.remove("open");
+    document.getElementById("pageSheet").classList.remove("open");
+  }
+
+  function toggleDownloadPause() {
+    state.dlPaused = !state.dlPaused;
+    document.getElementById("dlPauseBtn").textContent = state.dlPaused ? "▶" : "⏸";
+    document.getElementById("dlStatusText").textContent = state.dlPaused ? "已暂停 · 18 / 28 页" : "18 / 28 页 · 42.6 MB";
+  }
+
+  function setTheme(mode) {
+    document.body.dataset.theme = mode;
+    document.getElementById("btnLight").classList.toggle("active", mode === "light");
+    document.getElementById("btnDark").classList.toggle("active", mode === "dark");
+    document.getElementById("swDark").classList.toggle("on", mode === "dark");
+  }
+  const SEEDS = ["violet", "sakura", "teal", "sage"];
+  function setSeed(seed) {
+    document.body.dataset.seed = seed;
+    document.querySelectorAll("[data-seed-btn]").forEach(b => b.classList.toggle("active", b.dataset.seedBtn === seed));
+    document.getElementById("seedNameSub").textContent = (state.lang === "zh" ? "当前：" : "Current: ") + seed.toUpperCase() + (state.lang === "zh" ? " · 点击轮换壁纸色板" : " · Tap to cycle palette");
+  }
+  function cycleSeed() {
+    const cur = document.body.dataset.seed || "violet";
+    setSeed(SEEDS[(SEEDS.indexOf(cur) + 1) % SEEDS.length]);
+  }
+  function setMotion(m) {
+    document.body.dataset.motion = m;
+    document.getElementById("btnMotionSpring").classList.toggle("active", m === "spring");
+    document.getElementById("btnMotionReduced").classList.toggle("active", m === "reduced");
+  }
+  function pickLayout(btn, name) {
+    btn.parentElement.querySelectorAll(".m3-chip").forEach(c => c.classList.remove("selected"));
+    btn.classList.add("selected");
+    document.getElementById("layoutSub").textContent = name;
+  }
+  function toggleLang() {
+    state.lang = state.lang === "zh" ? "en" : "zh";
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const val = I18N[state.lang][el.dataset.i18n];
+      if (val) el.textContent = val;
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+      const val = I18N[state.lang][el.dataset.i18nPlaceholder];
+      if (val) el.placeholder = val;
+    });
+    document.getElementById("langSub").textContent = state.lang === "zh" ? "简体中文（支持即时切换）" : "English (Instant switch)";
+    renderFavorites();
+  }
+  function showToast(msg) {
+    const el = document.getElementById("appToast");
+    el.textContent = msg;
+    el.style.opacity = "1";
+    el.style.transform = "translateX(-50%) translateY(0)";
+    clearTimeout(el._t);
+    el._t = setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transform = "translateX(-50%) translateY(16px)";
+    }, 1800);
+  }
+
+  // Simulated download progress pulse
+  let dlPct = 64;
+  setInterval(() => {
+    if (!state.dlPaused) {
+      dlPct = dlPct >= 96 ? 28 : dlPct + 2;
+      document.getElementById("dlProgressFill").style.width = dlPct + "%";
+    }
+  }, 900);
+
+  renderHome();
+  renderBrowse();
+  renderFavorites();
+  renderDownloads();
+</script>
+</body>
+</html>

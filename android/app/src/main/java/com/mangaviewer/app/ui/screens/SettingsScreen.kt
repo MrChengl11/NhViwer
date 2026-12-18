@@ -2,40 +2,71 @@ package com.mangaviewer.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.mangaviewer.app.BuildConfig
 import com.mangaviewer.app.data.AppContainer
 import com.mangaviewer.app.data.local.ReaderLayout
 import com.mangaviewer.app.data.local.ReaderStartMode
@@ -50,13 +81,20 @@ import com.mangaviewer.app.i18n.loggedInAs
 import com.mangaviewer.app.i18n.preloadPages
 import com.mangaviewer.app.i18n.syncDone
 import com.mangaviewer.app.i18n.syncPushFailed
-import androidx.navigation.NavController
+import com.mangaviewer.app.i18n.version
+import com.mangaviewer.app.ui.components.expressive.EnterFromBottom
+import com.mangaviewer.app.ui.components.expressive.SettingsChoiceBlock
+import com.mangaviewer.app.ui.components.expressive.SettingsGroup
+import com.mangaviewer.app.ui.components.expressive.SettingsRow
+import com.mangaviewer.app.ui.components.expressive.SettingsSliderRow
+import com.mangaviewer.app.ui.components.expressive.SettingsSwitchRow
+import com.mangaviewer.app.ui.components.expressive.ThemeColorPreviewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(container: AppContainer, navController: NavController) {
     val settingsRepo = container.settings
@@ -65,8 +103,15 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
     val scope = rememberCoroutineScope()
     val cfg = settings ?: return
     val s = LocalStrings.current
+    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val darkTheme = if (cfg.darkMode) true else isSystemInDarkTheme()
     var apiBaseDraft by remember(cfg.apiBase) { mutableStateOf(cfg.apiBase) }
     var checking by remember { mutableStateOf(false) }
+    var checkResult by remember { mutableStateOf<Boolean?>(null) }
+    var preloadDraft by remember(cfg.preloadCount) { mutableFloatStateOf(cfg.preloadCount.toFloat()) }
+    var concurrencyDraft by remember(cfg.concurrentDownloads) {
+        mutableFloatStateOf(cfg.concurrentDownloads.toFloat())
+    }
     val auth by container.account.auth.collectAsState()
     var syncing by remember { mutableStateOf(false) }
 
@@ -92,276 +137,495 @@ fun SettingsScreen(container: AppContainer, navController: NavController) {
         }
     }
 
+    val customDir = cfg.downloadTree.isNotBlank()
+
     Scaffold(
         topBar = { TopAppBar(title = { Text(s.settings.title) }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 语言：默认英语；切到简体中文后立即生效并持久化。
-            SectionTitle(s.settings.languageSection)
-            Text(
-                s.settings.languageDesc,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = cfg.language == AppLanguage.ENGLISH,
-                    onClick = { scope.launch { settingsRepo.setLanguage(AppLanguage.ENGLISH) } },
-                    label = { Text(s.settings.languageEnglish) },
-                )
-                FilterChip(
-                    selected = cfg.language == AppLanguage.CHINESE_SIMPLIFIED,
-                    onClick = { scope.launch { settingsRepo.setLanguage(AppLanguage.CHINESE_SIMPLIFIED) } },
-                    label = { Text(s.settings.languageChinese) },
-                )
-            }
-
-            SectionTitle(s.settings.sectionAccount)
-            Text(
-                if (auth.isLoggedIn) {
-                    s.loggedInAs(auth.username?.takeIf { it.isNotBlank() } ?: s.account.noUsername)
-                } else {
-                    s.settings.loggedOut
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { navController.navigate("login") }) {
-                    Text(if (auth.isLoggedIn) s.settings.accountDetails else s.settings.goLogin)
-                }
-                if (auth.isLoggedIn) {
-                    Button(
-                        enabled = !syncing,
-                        onClick = {
-                            syncing = true
-                            scope.launch {
-                                runCatching { container.account.syncFavorites() }
-                                    .onSuccess { r ->
-                                        snackbar.showSnackbar(
-                                            s.syncDone(r.pulled, r.pushed) +
-                                                if (r.failedPush > 0) s.syncPushFailed(r.failedPush) else "",
+            // 账户
+            item(key = "account") {
+                EnterFromBottom(index = 0) {
+                    SettingsGroup(title = s.settings.sectionAccount) {
+                        val accountName = auth.username?.takeIf { it.isNotBlank() } ?: s.account.noUsername
+                        SettingsRow(
+                            title = if (auth.isLoggedIn) accountName else s.settings.loggedOut,
+                            supporting = if (auth.isLoggedIn) s.loggedInAs(accountName) else null,
+                            leadingIcon = Icons.Filled.AccountCircle,
+                            onClick = { navController.navigate("login") },
+                            trailing = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                        if (auth.isLoggedIn) {
+                            SettingsRow(
+                                title = if (syncing) s.account.syncing else s.account.syncFavorites,
+                                supporting = s.account.syncDesc,
+                                leadingIcon = Icons.Filled.Sync,
+                                onClick = {
+                                    if (!syncing) {
+                                        syncing = true
+                                        scope.launch {
+                                            runCatching { container.account.syncFavorites() }
+                                                .onSuccess { r ->
+                                                    snackbar.showSnackbar(
+                                                        s.syncDone(r.pulled, r.pushed) +
+                                                            if (r.failedPush > 0) s.syncPushFailed(r.failedPush) else "",
+                                                    )
+                                                }
+                                                .onFailure { snackbar.showSnackbar(it.message ?: s.account.syncFailed) }
+                                            syncing = false
+                                        }
+                                    }
+                                },
+                                trailing = {
+                                    if (syncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    .onFailure { snackbar.showSnackbar(it.message ?: s.account.syncFailed) }
-                                syncing = false
-                            }
-                        },
-                    ) { Text(if (syncing) s.account.syncing else s.account.syncFavorites) }
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
-            SectionTitle(s.settings.sectionNetwork)
-            Text(
-                s.settings.networkHelp,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !cfg.directMode,
-                    onClick = { scope.launch { container.settings.setDirectMode(false) } },
-                    label = { Text(s.settings.localProxy) },
-                )
-                FilterChip(
-                    selected = cfg.directMode,
-                    onClick = { scope.launch { container.settings.setDirectMode(true) } },
-                    label = { Text(s.settings.directProxy) },
-                )
+            // 通用：语言
+            item(key = "general") {
+                EnterFromBottom(index = 1) {
+                    SettingsGroup(title = s.settings.generalSection) {
+                        SettingsChoiceBlock(
+                            title = s.settings.languageSection,
+                            supporting = s.settings.languageDesc,
+                            leadingIcon = Icons.Filled.Language,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = cfg.language == AppLanguage.ENGLISH,
+                                    onClick = { scope.launch { settingsRepo.setLanguage(AppLanguage.ENGLISH) } },
+                                    label = { Text(s.settings.languageEnglish) },
+                                )
+                                FilterChip(
+                                    selected = cfg.language == AppLanguage.CHINESE_SIMPLIFIED,
+                                    onClick = {
+                                        scope.launch { settingsRepo.setLanguage(AppLanguage.CHINESE_SIMPLIFIED) }
+                                    },
+                                    label = { Text(s.settings.languageChinese) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            if (cfg.directMode) {
-                Text(
-                    s.directNote(Settings.DIRECT_API_BASE),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                OutlinedTextField(
-                    value = apiBaseDraft,
-                    onValueChange = { apiBaseDraft = it },
-                    label = { Text(s.settings.proxyAddress) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    s.settings.proxyHelp,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Settings.ALT_API_BASES.forEach { base ->
-                        FilterChip(
-                            selected = apiBaseDraft == base,
-                            onClick = { apiBaseDraft = base },
-                            label = { Text(base.removePrefix("http://")) },
+
+            // 阅读
+            item(key = "reading") {
+                EnterFromBottom(index = 2) {
+                    SettingsGroup(title = s.settings.sectionReading) {
+                        SettingsChoiceBlock(
+                            title = s.settings.readerBehavior,
+                            supporting = s.settings.readerBehaviorDesc,
+                            leadingIcon = Icons.Filled.PlayArrow,
+                        ) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = cfg.readerStartMode == ReaderStartMode.RESUME,
+                                    onClick = {
+                                        scope.launch {
+                                            container.settings.setReaderStartMode(ReaderStartMode.RESUME)
+                                        }
+                                    },
+                                    label = { Text(s.settings.startResume) },
+                                )
+                                FilterChip(
+                                    selected = cfg.readerStartMode == ReaderStartMode.BEGINNING,
+                                    onClick = {
+                                        scope.launch {
+                                            container.settings.setReaderStartMode(ReaderStartMode.BEGINNING)
+                                        }
+                                    },
+                                    label = { Text(s.settings.startBeginning) },
+                                )
+                            }
+                        }
+                        SettingsChoiceBlock(
+                            title = s.settings.layout,
+                            leadingIcon = Icons.Filled.AspectRatio,
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                ReaderLayout.entries.forEach { layout ->
+                                    FilterChip(
+                                        selected = cfg.readerLayout == layout,
+                                        onClick = { scope.launch { container.settings.setLayout(layout) } },
+                                        label = { Text(layoutLabel(layout, s)) },
+                                    )
+                                }
+                            }
+                        }
+                        SettingsSwitchRow(
+                            title = s.settings.direction,
+                            supporting = if (cfg.readerRtl) s.settings.rtl else s.settings.ltr,
+                            checked = cfg.readerRtl,
+                            onCheckedChange = { scope.launch { container.settings.setRtl(it) } },
+                            leadingIcon = Icons.Filled.Refresh,
+                        )
+                        SettingsSliderRow(
+                            title = s.preloadPages(preloadDraft.toInt().coerceIn(1, 8)),
+                            valueText = preloadDraft.toInt().coerceIn(1, 8).toString(),
+                            value = preloadDraft,
+                            onValueChange = { preloadDraft = it },
+                            onValueChangeFinished = {
+                                scope.launch { container.settings.setPreload(preloadDraft.toInt()) }
+                            },
+                            valueRange = 1f..8f,
+                            steps = 6,
+                        )
+                        SettingsSwitchRow(
+                            title = s.settings.showPageNumber,
+                            supporting = s.settings.showPageNumberDesc,
+                            checked = cfg.showPageNumber,
+                            onCheckedChange = { scope.launch { settingsRepo.setShowPageNumber(it) } },
+                            leadingIcon = Icons.Filled.Visibility,
+                        )
+                        SettingsSwitchRow(
+                            title = s.settings.volumeKeys,
+                            supporting = s.settings.volumeKeysDesc,
+                            checked = cfg.volumeKeyPaging,
+                            onCheckedChange = { scope.launch { settingsRepo.setVolumeKeyPaging(it) } },
+                            leadingIcon = Icons.Filled.VolumeUp,
+                        )
+                        SettingsSwitchRow(
+                            title = s.settings.preferJapaneseTitle,
+                            supporting = s.settings.preferJapaneseTitleDesc,
+                            checked = cfg.preferJapaneseTitle,
+                            onCheckedChange = { scope.launch { settingsRepo.setPreferJapaneseTitle(it) } },
+                            leadingIcon = Icons.Filled.Language,
                         )
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!cfg.directMode) {
-                    Button(onClick = {
-                        scope.launch {
-                            container.settings.setApiBase(apiBaseDraft)
-                            snackbar.showSnackbar(s.settings.saved)
-                        }
-                    }) { Text(s.settings.save) }
+
+            // 外观
+            item(key = "appearance") {
+                EnterFromBottom(index = 3) {
+                    SettingsGroup(title = s.settings.sectionAppearance) {
+                        SettingsSwitchRow(
+                            title = s.settings.darkMode,
+                            checked = cfg.darkMode,
+                            onCheckedChange = { scope.launch { container.settings.setDarkMode(it) } },
+                            leadingIcon = Icons.Filled.DarkMode,
+                        )
+                        SettingsSwitchRow(
+                            title = s.settings.dynamicColor,
+                            checked = cfg.dynamicColor,
+                            onCheckedChange = { scope.launch { container.settings.setDynamicColor(it) } },
+                            enabled = supportsDynamic,
+                            leadingIcon = Icons.Filled.Palette,
+                        )
+                        ThemeColorPreviewer(
+                            seedColor = cfg.seedColor,
+                            dynamicColor = cfg.dynamicColor,
+                            darkTheme = darkTheme,
+                            onSelectSeed = { seed ->
+                                scope.launch {
+                                    if (cfg.dynamicColor) settingsRepo.setDynamicColor(false)
+                                    settingsRepo.setSeedColor(seed)
+                                    snackbar.showSnackbar(s.settings.themeColorApplied)
+                                }
+                            },
+                        )
+                    }
                 }
-                Button(
-                    enabled = !checking,
-                    onClick = {
-                        scope.launch {
-                            checking = true
-                            val direct = cfg.directMode
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val root = if (direct) Settings.DIRECT_API_BASE else apiBaseDraft.trimEnd('/')
-                                    val path = if (direct) "/api/v2/galleries?page=1" else "/health"
-                                    val request = Request.Builder().url(root + path).build()
-                                    container.client.newCall(request).execute().use { it.isSuccessful }
-                                }.getOrDefault(false)
+            }
+
+            // 下载
+            item(key = "downloads") {
+                EnterFromBottom(index = 4) {
+                    SettingsGroup(
+                        title = s.settings.sectionDownloads,
+                        footer = s.settings.downloadDirHelp,
+                    ) {
+                        val locationText = buildString {
+                            if (customDir) {
+                                append(s.customDir(treeLabel(cfg.downloadTree, s)))
+                            } else {
+                                append(s.settings.privateDir)
+                                append("\n")
+                                append(container.downloads.internalDirText())
                             }
-                            snackbar.showSnackbar(
-                                when {
-                                    !result -> s.settings.connectFailed
-                                    direct -> s.settings.directOk
-                                    else -> s.settings.proxyOk
+                        }
+                        SettingsRow(
+                            title = s.settings.saveLocation,
+                            supporting = locationText,
+                            leadingIcon = Icons.Filled.Folder,
+                            onClick = { downloadDirLauncher.launch(null) },
+                            trailing = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                        if (customDir) {
+                            SettingsRow(
+                                title = s.settings.restoreDefault,
+                                leadingIcon = Icons.Filled.Refresh,
+                                onClick = {
+                                    scope.launch {
+                                        settingsRepo.setDownloadTree("")
+                                        snackbar.showSnackbar(s.settings.defaultRestored)
+                                    }
                                 },
                             )
-                            checking = false
                         }
-                    },
-                ) { Text(if (checking) s.settings.checking else s.settings.checkConnection) }
-            }
-
-            SectionTitle(s.settings.sectionReading)
-            Text(s.settings.direction, style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = cfg.readerRtl, onClick = { scope.launch { container.settings.setRtl(true) } }, label = { Text(s.settings.rtl) })
-                FilterChip(selected = !cfg.readerRtl, onClick = { scope.launch { container.settings.setRtl(false) } }, label = { Text(s.settings.ltr) })
-            }
-            Text(s.settings.layout, style = MaterialTheme.typography.labelMedium)
-            // FlowRow：4 个选项在窄屏会超出屏幕宽度，用 FlowRow 自动换行而不是压扁最后一个。
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderLayout.entries.forEach { layout ->
-                    FilterChip(
-                        selected = cfg.readerLayout == layout,
-                        onClick = { scope.launch { container.settings.setLayout(layout) } },
-                        label = { Text(layoutLabel(layout, s)) },
-                    )
+                        SettingsSliderRow(
+                            title = s.concurrentDownloads(concurrencyDraft.toInt().coerceIn(1, 6)),
+                            valueText = concurrencyDraft.toInt().coerceIn(1, 6).toString(),
+                            value = concurrencyDraft,
+                            onValueChange = { concurrencyDraft = it },
+                            onValueChangeFinished = {
+                                scope.launch { container.settings.setConcurrency(concurrencyDraft.toInt()) }
+                            },
+                            valueRange = 1f..6f,
+                            steps = 4,
+                        )
+                        SettingsSwitchRow(
+                            title = s.settings.foregroundDownloads,
+                            supporting = s.settings.foregroundDownloadsDesc,
+                            checked = cfg.foregroundDownloads,
+                            onCheckedChange = { scope.launch { settingsRepo.setForegroundDownloads(it) } },
+                            leadingIcon = Icons.Filled.Download,
+                        )
+                    }
                 }
             }
-            Text(s.preloadPages(cfg.preloadCount), style = MaterialTheme.typography.labelMedium)
-            Slider(
-                value = cfg.preloadCount.toFloat(),
-                onValueChange = { v -> scope.launch { container.settings.setPreload(v.toInt()) } },
-                valueRange = 1f..8f,
-                steps = 6,
-            )
-            Text(s.settings.readerBehavior, style = MaterialTheme.typography.labelMedium)
-            Text(
-                s.settings.readerBehaviorDesc,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = cfg.readerStartMode == ReaderStartMode.RESUME,
-                    onClick = { scope.launch { container.settings.setReaderStartMode(ReaderStartMode.RESUME) } },
-                    label = { Text(s.settings.startResume) },
-                )
-                FilterChip(
-                    selected = cfg.readerStartMode == ReaderStartMode.BEGINNING,
-                    onClick = { scope.launch { container.settings.setReaderStartMode(ReaderStartMode.BEGINNING) } },
-                    label = { Text(s.settings.startBeginning) },
-                )
-            }
-            // 音量键翻页：默认开启，音量上 = 上一页、音量下 = 下一页。
-            FilterChip(
-                selected = cfg.volumeKeyPaging,
-                onClick = { scope.launch { settingsRepo.setVolumeKeyPaging(!cfg.volumeKeyPaging) } },
-                label = { Text(s.settings.volumeKeys) },
-            )
-            Text(
-                s.settings.volumeKeysDesc,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
-            SectionTitle(s.settings.sectionAppearance)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = cfg.darkMode, onClick = { scope.launch { container.settings.setDarkMode(!cfg.darkMode) } }, label = { Text(s.settings.darkMode) })
-                FilterChip(
-                    selected = cfg.dynamicColor,
-                    onClick = { scope.launch { container.settings.setDynamicColor(!cfg.dynamicColor) } },
-                    label = { Text(s.settings.dynamicColor) },
-                )
-            }
-
-            SectionTitle(s.settings.sectionDownloads)
-            val customDir = cfg.downloadTree.isNotBlank()
-            Text(s.settings.saveLocation, style = MaterialTheme.typography.labelMedium)
-            Text(
-                text = if (customDir) s.customDir(treeLabel(cfg.downloadTree, s)) else s.settings.privateDir,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (!customDir) {
-                Text(
-                    container.downloads.internalDirText(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                s.settings.downloadDirHelp,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { downloadDirLauncher.launch(null) }) {
-                    Text(if (customDir) s.settings.changeDir else s.settings.chooseDir)
-                }
-                if (customDir) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                settingsRepo.setDownloadTree("")
-                                snackbar.showSnackbar(s.settings.defaultRestored)
-                            }
+            // 网络
+            item(key = "network") {
+                EnterFromBottom(index = 5) {
+                    SettingsGroup(
+                        title = s.settings.sectionNetwork,
+                        footer = if (cfg.directMode) {
+                            s.directNote(Settings.DIRECT_API_BASE)
+                        } else {
+                            s.settings.proxyHelp
                         },
-                    ) { Text(s.settings.restoreDefault) }
+                    ) {
+                        SettingsChoiceBlock(
+                            title = if (cfg.directMode) s.settings.directProxy else s.settings.localProxy,
+                            supporting = s.settings.networkHelp,
+                            leadingIcon = Icons.Filled.Info,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !cfg.directMode,
+                                    onClick = {
+                                        scope.launch {
+                                            container.settings.setDirectMode(false)
+                                            checkResult = null
+                                        }
+                                    },
+                                    label = { Text(s.settings.localProxy) },
+                                )
+                                FilterChip(
+                                    selected = cfg.directMode,
+                                    onClick = {
+                                        scope.launch {
+                                            container.settings.setDirectMode(true)
+                                            checkResult = null
+                                        }
+                                    },
+                                    label = { Text(s.settings.directProxy) },
+                                )
+                            }
+                        }
+                        if (!cfg.directMode) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = apiBaseDraft,
+                                        onValueChange = { apiBaseDraft = it },
+                                        label = { Text(s.settings.proxyAddress) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Settings.ALT_API_BASES.forEach { base ->
+                                            FilterChip(
+                                                selected = apiBaseDraft == base,
+                                                onClick = { apiBaseDraft = base },
+                                                label = { Text(base.removePrefix("http://")) },
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                scope.launch {
+                                                    container.settings.setApiBase(apiBaseDraft)
+                                                    snackbar.showSnackbar(s.settings.saved)
+                                                }
+                                            },
+                                            shape = CircleShape,
+                                        ) { Text(s.settings.save) }
+                                        FilledTonalButton(
+                                            enabled = !checking,
+                                            shape = CircleShape,
+                                            onClick = {
+                                                scope.launch {
+                                                    checking = true
+                                                    val direct = cfg.directMode
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        runCatching {
+                                                            val root = if (direct) {
+                                                                Settings.DIRECT_API_BASE
+                                                            } else {
+                                                                apiBaseDraft.trimEnd('/')
+                                                            }
+                                                            val path = if (direct) {
+                                                                "/api/v2/galleries?page=1"
+                                                            } else {
+                                                                "/health"
+                                                            }
+                                                            val request = Request.Builder().url(root + path).build()
+                                                            container.client.newCall(request).execute().use { it.isSuccessful }
+                                                        }.getOrDefault(false)
+                                                    }
+                                                    checkResult = result
+                                                    snackbar.showSnackbar(
+                                                        when {
+                                                            !result -> s.settings.connectFailed
+                                                            direct -> s.settings.directOk
+                                                            else -> s.settings.proxyOk
+                                                        },
+                                                    )
+                                                    checking = false
+                                                }
+                                            },
+                                        ) {
+                                            if (checking) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(s.settings.checking)
+                                            } else {
+                                                Text(s.settings.checkConnection)
+                                            }
+                                        }
+                                    }
+                                    checkResult?.let { ok ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (ok) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.errorContainer
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (ok) {
+                                                        Icons.Filled.CheckCircle
+                                                    } else {
+                                                        Icons.Filled.ErrorOutline
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = if (ok) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onErrorContainer
+                                                    },
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = when {
+                                                        !ok -> s.settings.connectFailed
+                                                        cfg.directMode -> s.settings.directOk
+                                                        else -> s.settings.proxyOk
+                                                    },
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (ok) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onErrorContainer
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            Text(s.concurrentDownloads(cfg.concurrentDownloads), style = MaterialTheme.typography.labelMedium)
-            Slider(
-                value = cfg.concurrentDownloads.toFloat(),
-                onValueChange = { v -> scope.launch { container.settings.setConcurrency(v.toInt()) } },
-                valueRange = 1f..6f,
-                steps = 4,
-            )
 
-            SectionTitle(s.settings.sectionAbout)
-            Text(
-                s.settings.aboutText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = { scope.launch { container.settings.setAdultConfirmed(false) } }) { Text(s.settings.showGate) }
+            // 关于
+            item(key = "about") {
+                EnterFromBottom(index = 6) {
+                    SettingsGroup(
+                        title = s.settings.sectionAbout,
+                        footer = s.settings.aboutText,
+                    ) {
+                        SettingsRow(
+                            title = s.version(BuildConfig.VERSION_NAME),
+                            leadingIcon = Icons.Filled.Info,
+                        )
+                        SettingsRow(
+                            title = s.settings.showGate,
+                            leadingIcon = Icons.Filled.Visibility,
+                            onClick = {
+                                scope.launch { container.settings.setAdultConfirmed(false) }
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 12.dp),
-    )
 }
 
 /** 把 SAF tree URI 转成用户能看懂的路径，如 primary:Download/NhViwer -> Download/NhViwer。 */
@@ -377,4 +641,3 @@ private fun layoutLabel(layout: ReaderLayout, s: UiStrings): String = when (layo
     ReaderLayout.PAGED_VERTICAL -> s.settings.layoutV
     ReaderLayout.CONTINUOUS -> s.settings.layoutContinuous
 }
-
