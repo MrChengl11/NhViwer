@@ -87,6 +87,12 @@ private fun String?.isTabRoute(): Boolean = this != null && this in TAB_ROUTE_NA
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
     initialState.destination.route.isTabRoute() && targetState.destination.route.isTabRoute()
 
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabAwareEnter(): EnterTransition =
+    if (isTabSwitch()) EnterTransition.None else fadeIn(tween(180))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabAwareExit(): ExitTransition =
+    if (isTabSwitch()) ExitTransition.None else fadeOut(tween(140))
+
 @Composable
 fun MangaRoot(container: AppContainer) {
     val settingsRepo = container.settings
@@ -128,18 +134,17 @@ fun MangaRoot(container: AppContainer) {
                             navController = navController,
                             startDestination = "home",
                             modifier = Modifier.fillMaxSize(),
-                            enterTransition = {
-                                if (isTabSwitch()) EnterTransition.None else fadeIn(tween(180))
-                            },
-                            exitTransition = {
-                                if (isTabSwitch()) ExitTransition.None else fadeOut(tween(140))
-                            },
-                            popEnterTransition = {
-                                if (isTabSwitch()) EnterTransition.None else fadeIn(tween(180))
-                            },
-                            popExitTransition = {
-                                if (isTabSwitch()) ExitTransition.None else fadeOut(tween(140))
-                            },
+                            enterTransition = { tabAwareEnter() },
+                            exitTransition = { tabAwareExit() },
+                            popEnterTransition = { tabAwareEnter() },
+                            popExitTransition = { tabAwareExit() },
+                            // Android 15/16 的预测式返回（手势 / 系统返回键）走 NavHost 的 predictivePop*
+                            // 而非 popEnter/popExit；不传时默认用 DefaultNavTransitions：
+                            // predictivePopExit = scaleOut(0.7f)，退出页会先缩小并悬留约半秒才消失
+                            // （设置页没有页内返回按钮，只能系统返回，所以只在设置页→主页暴露）。
+                            // 这里显式对齐普通 pop 的淡入淡出，去掉缩小动画。
+                            predictivePopEnterTransition = { fadeIn(tween(180)) },
+                            predictivePopExitTransition = { fadeOut(tween(140)) },
                         ) {
                             composable("home") {
                                 CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
