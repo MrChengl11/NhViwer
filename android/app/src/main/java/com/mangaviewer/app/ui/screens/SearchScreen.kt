@@ -46,6 +46,7 @@ import com.mangaviewer.app.ui.components.browse.SearchPill
 import com.mangaviewer.app.ui.components.browse.SearchQuickFilters
 import com.mangaviewer.app.ui.components.browse.quickFilterLabel
 import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -86,6 +87,7 @@ fun SearchScreen(container: AppContainer, navController: NavController) {
                     }
                 }
                 .onFailure { failure ->
+                    if (failure is CancellationException) throw failure
                     if (token == requestToken) {
                         error = failure.message ?: s.search.searchFailed
                     }

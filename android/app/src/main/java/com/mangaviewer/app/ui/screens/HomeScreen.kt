@@ -97,6 +97,7 @@ import com.mangaviewer.app.ui.components.browse.SegmentedOption
 import com.mangaviewer.app.ui.components.browse.quickFilterLabel
 import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -145,6 +146,7 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
         private set
 
     private var page = 0
+    private var searchGeneration = 0
     private var job: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -156,6 +158,7 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
 
     fun switchFeed(target: Feed) {
         if (feed == target) return
+        searchGeneration++
         feed = target
         searchError = null
         activeQuery = null
@@ -227,6 +230,7 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
                     if (!reset && items.size == before) load(false)
                 }
             }.onFailure {
+                if (it is CancellationException) throw it
                 val msg = it.message ?: AppLocale.strings().common.loadFailed
                 if (reset || items.isEmpty()) error = msg else loadMoreError = msg
             }
@@ -239,6 +243,7 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
         val q = rawQuery.trim()
         if (q.isEmpty()) return
         job?.cancel()
+        val generation = ++searchGeneration
         searchMode = true
         searching = true
         searchError = null
@@ -249,12 +254,19 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
         job = scope.launch {
             runCatching { container.galleries.search(q, 1, "date") }
                 .onSuccess { list ->
-                    items = list.distinctBy { it.id }
-                    page = 1
-                    endReached = true
+                    if (generation == searchGeneration) {
+                        items = list.distinctBy { it.id }
+                        page = 1
+                        endReached = true
+                    }
                 }
-                .onFailure { searchError = it.message ?: AppLocale.strings().home.searchFailed }
-            searching = false
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    if (generation == searchGeneration) {
+                        searchError = it.message ?: AppLocale.strings().home.searchFailed
+                    }
+                }
+            if (generation == searchGeneration) searching = false
         }
     }
 
@@ -264,6 +276,7 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
      */
     fun clearSearch() {
         job?.cancel()
+        searchGeneration++
         searchMode = true
         activeQuery = null
         searchError = null
@@ -278,6 +291,7 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
     /** 退出搜索：回到首页发现流（「取消」按钮 / 系统返回键）。 */
     fun exitSearch() {
         job?.cancel()
+        searchGeneration++
         searchError = null
         searching = false
         activeQuery = null

@@ -201,14 +201,8 @@ class NhentaiApi(
 
     private suspend fun getList(path: String, params: Map<String, String>): List<GalleryListItemDto> {
         val raw = request(path, params)
-        return runCatching {
-            val page = runCatching { json.decodeFromString(GalleryPageDto.serializer(), raw) }.getOrNull()
-            if (page != null && page.result.isNotEmpty()) {
-                page.result
-            } else {
-                json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(GalleryListItemDto.serializer()), raw)
-            }
-        }.getOrElse { throw ApiException.Parse(AppLocale.strings().messages.parseList) }
+        return runCatching { parseGalleryListResponse(raw, json) }
+            .getOrElse { throw ApiException.Parse(AppLocale.strings().messages.parseList) }
     }
 
     private fun buildUrl(path: String, params: Map<String, String>): HttpUrl {
@@ -273,6 +267,30 @@ class NhentaiApi(
         private const val MAX_RETRIES = 3
         private const val BACKGROUND_RESERVE = 4
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+    }
+}
+
+/**
+ * 兼容分页对象（含合法空 result）与直接数组响应。
+ * 只有 JSON 形态本身不符合契约时才抛异常，由调用方统一包装成 parseList。
+ */
+internal fun parseGalleryListResponse(
+    raw: String,
+    json: Json,
+): List<GalleryListItemDto> {
+    val root = json.parseToJsonElement(raw)
+    return when (root) {
+        is kotlinx.serialization.json.JsonArray -> json.decodeFromJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(GalleryListItemDto.serializer()),
+            root,
+        )
+        is kotlinx.serialization.json.JsonObject -> {
+            if (root["result"] !is kotlinx.serialization.json.JsonArray) {
+                throw IllegalArgumentException("Gallery page response is missing a result array")
+            }
+            json.decodeFromJsonElement(GalleryPageDto.serializer(), root).result
+        }
+        else -> throw IllegalArgumentException("Unsupported gallery list response")
     }
 }
 

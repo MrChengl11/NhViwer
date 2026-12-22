@@ -41,13 +41,17 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -73,12 +77,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -285,6 +292,32 @@ fun SearchPill(
     searchContentDescription: String? = null,
     onSearchClick: (() -> Unit)? = null,
 ) {
+    val textState = rememberTextFieldState(initialText = value)
+    val scrollState = rememberScrollState()
+    val latestValue by rememberUpdatedState(value)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val sentTexts = remember { ArrayDeque<String>() }
+
+    LaunchedEffect(value) {
+        val current = textState.text.toString()
+        when {
+            current == value -> sentTexts.clear()
+            shouldApplyExternalSearchText(current, value, sentTexts) -> {
+                sentTexts.clear()
+                textState.setTextAndPlaceCursorAtEnd(value)
+            }
+        }
+    }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { text ->
+            if (text != latestValue) {
+                sentTexts.addLast(text)
+                while (sentTexts.size > 32) sentTexts.removeFirst()
+                latestOnValueChange(text)
+            }
+        }
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth().height(56.dp),
         shape = CircleShape,
@@ -316,22 +349,22 @@ fun SearchPill(
                 .weight(1f)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                state = textState,
                 modifier = fieldModifier,
-                singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
-                decorationBox = { innerTextField ->
+                onKeyboardAction = { onSubmit?.invoke() },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                scrollState = scrollState,
+                decorator = { innerTextField ->
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (value.isEmpty()) {
+                        if (textState.text.isEmpty()) {
                             Text(
                                 text = placeholder,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -344,8 +377,13 @@ fun SearchPill(
                     }
                 },
             )
-            if (value.isNotEmpty()) {
-                IconButton(onClick = onClear) {
+            if (textState.text.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        textState.clearText()
+                        onClear()
+                    },
+                ) {
                     Icon(
                         imageVector = Icons.Filled.Clear,
                         contentDescription = clearContentDescription,
