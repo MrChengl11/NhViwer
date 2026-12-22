@@ -91,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -291,6 +292,7 @@ fun SearchPill(
     focusRequester: FocusRequester? = null,
     searchContentDescription: String? = null,
     onSearchClick: (() -> Unit)? = null,
+    onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val textState = rememberTextFieldState(initialText = value)
     val scrollState = rememberScrollState()
@@ -347,6 +349,7 @@ fun SearchPill(
             }
             val fieldModifier = Modifier
                 .weight(1f)
+                .onFocusChanged { onFocusChanged(it.isFocused) }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             BasicTextField(
                 state = textState,

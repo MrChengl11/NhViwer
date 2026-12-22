@@ -59,6 +59,8 @@ import com.mangaviewer.app.ui.screens.TagBrowseScreen
 import com.mangaviewer.app.ui.screens.TagScreen
 import com.mangaviewer.app.ui.theme.MangaMotion
 import com.mangaviewer.app.ui.theme.MangaTheme
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 private data class TabRoute(
@@ -78,6 +80,9 @@ private val TAB_ROUTES = listOf(
 private val TAB_ROUTE_NAMES = TAB_ROUTES.map { it.route }.toSet()
 
 private fun String?.isTabRoute(): Boolean = this != null && this in TAB_ROUTE_NAMES
+
+internal fun isHomeTabRefresh(currentRoute: String?, targetRoute: String): Boolean =
+    targetRoute == "home" && currentRoute == "home"
 
 /**
  * 一级 Tab 之间的切换（含返回栈 pop 回某个 Tab）不做页面级淡入淡出：
@@ -113,13 +118,25 @@ fun MangaRoot(container: AppContainer) {
             val tabs = remember(strings) {
                 TAB_ROUTES.map { MangaTab(it.route, it.label(strings), it.icon) }
             }
-            val onTabSelect = remember(navController) {
+            val homeRefreshEvents = remember {
+                MutableSharedFlow<Unit>(
+                    extraBufferCapacity = 1,
+                    onBufferOverflow = BufferOverflow.DROP_OLDEST,
+                )
+            }
+            val onTabSelect = remember(navController, homeRefreshEvents) {
                 { tab: MangaTab ->
-                    navController.navigate(tab.route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+                    val currentRoute = navController.currentBackStackEntry?.destination?.route
+                    if (isHomeTabRefresh(currentRoute, tab.route)) {
+                        homeRefreshEvents.tryEmit(Unit)
+                    } else {
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
+                    Unit
                 }
             }
 
@@ -148,7 +165,7 @@ fun MangaRoot(container: AppContainer) {
                         ) {
                             composable("home") {
                                 CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                                    HomeScreen(container, navController)
+                                    HomeScreen(container, navController, homeRefreshEvents)
                                 }
                             }
                             composable("browse") {

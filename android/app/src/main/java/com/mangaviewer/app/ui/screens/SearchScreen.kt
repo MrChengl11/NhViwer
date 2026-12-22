@@ -43,7 +43,9 @@ import com.mangaviewer.app.ui.components.browse.BrowseStateCard
 import com.mangaviewer.app.ui.components.browse.BrowseTopBar
 import com.mangaviewer.app.ui.components.browse.GalleryResultsGrid
 import com.mangaviewer.app.ui.components.browse.SearchPill
+import com.mangaviewer.app.ui.components.browse.SearchAutocompletePanel
 import com.mangaviewer.app.ui.components.browse.SearchQuickFilters
+import com.mangaviewer.app.ui.components.browse.appendQuickFilterPrefix
 import com.mangaviewer.app.ui.components.browse.quickFilterLabel
 import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
 import kotlinx.coroutines.CancellationException
@@ -63,6 +65,8 @@ fun SearchScreen(container: AppContainer, navController: NavController) {
     var error by remember { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf(false) }
     var requestToken by remember { mutableStateOf(0L) }
+    var searchFocused by remember { mutableStateOf(false) }
+    var autocompleteSuppressed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val s = LocalStrings.current
     val favorites by container.favorites.observeIds().collectAsState(initial = emptySet())
@@ -74,6 +78,7 @@ fun SearchScreen(container: AppContainer, navController: NavController) {
     fun run() {
         val q = query.trim()
         if (q.isEmpty()) return
+        autocompleteSuppressed = true
         requestToken += 1
         val token = requestToken
         scope.launch {
@@ -97,11 +102,8 @@ fun SearchScreen(container: AppContainer, navController: NavController) {
     }
 
     fun insertPrefix(prefix: String) {
-        val trimmed = query.trimEnd()
-        val alreadyPresent = trimmed.split(Regex("\\s+")).any { it.startsWith(prefix) }
-        if (!alreadyPresent) {
-            query = (trimmed + " " + prefix).trimStart()
-        }
+        query = appendQuickFilterPrefix(query, prefix)
+        autocompleteSuppressed = false
         runCatching { focusRequester.requestFocus() }
     }
 
@@ -129,13 +131,17 @@ fun SearchScreen(container: AppContainer, navController: NavController) {
         ) {
             SearchPill(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = {
+                    query = it
+                    autocompleteSuppressed = false
+                },
                 placeholder = s.search.hint,
                 clearContentDescription = s.home.clearSearch,
                 searchContentDescription = s.home.search,
                 onClear = {
                     requestToken += 1
                     query = ""
+                    autocompleteSuppressed = true
                     items = emptyList()
                     error = null
                     submitted = false
@@ -145,9 +151,21 @@ fun SearchScreen(container: AppContainer, navController: NavController) {
                 onSubmit = { run() },
                 onSearchClick = { run() },
                 focusRequester = focusRequester,
+                onFocusChanged = { searchFocused = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            SearchAutocompletePanel(
+                query = query,
+                enabled = searchFocused && !autocompleteSuppressed,
+                tagIndex = container.tagIndex,
+                onQueryChange = {
+                    query = it
+                    autocompleteSuppressed = false
+                },
+                focusRequester = focusRequester,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
             SearchQuickFilters(
                 prefixes = SEARCH_QUICK_FILTERS,

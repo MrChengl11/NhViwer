@@ -124,8 +124,8 @@ data class TagPageDto(
     val result: List<TagDto> = emptyList(),
     val total: Int? = null,
     @SerialName("num_pages") val numPages: Int? = null,
-    /** 形如 {"#":[1,1],"A":[1,3],...}，值为 [起始页, 结束页]（1 基，闭区间） */
-    val alphabet: Map<String, List<Int>> = emptyMap(),
+    /** 形如 {"#":[1,1],"A":[1,3],...}，值为 [起始页, 结束页]（1 基，闭区间）；空桶为 null。 */
+    val alphabet: Map<String, List<Int>?> = emptyMap(),
 )
 
 @Serializable

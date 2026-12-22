@@ -75,6 +75,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.mangaviewer.app.data.AppContainer
 import com.mangaviewer.app.data.model.GalleryUi
+import com.mangaviewer.app.data.repo.TagIndexRepository
 import com.mangaviewer.app.i18n.AppLocale
 import com.mangaviewer.app.i18n.LocalStrings
 import com.mangaviewer.app.ui.GalleryPreviewCache
@@ -94,6 +95,8 @@ import com.mangaviewer.app.ui.components.browse.SearchPill
 import com.mangaviewer.app.ui.components.browse.SearchQuickFilters
 import com.mangaviewer.app.ui.components.browse.SegmentedCapsuleSwitch
 import com.mangaviewer.app.ui.components.browse.SegmentedOption
+import com.mangaviewer.app.ui.components.browse.SearchAutocompletePanel
+import com.mangaviewer.app.ui.components.browse.appendQuickFilterPrefix
 import com.mangaviewer.app.ui.components.browse.quickFilterLabel
 import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +106,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -288,6 +292,18 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
         endReached = false
     }
 
+    /** 已在首页时再次点击底栏首页：退出搜索、切回最新并刷新第一页。 */
+    fun refreshLatest() {
+        job?.cancel()
+        searchGeneration++
+        feed = Feed.LATEST
+        searchMode = false
+        activeQuery = null
+        searchError = null
+        searching = false
+        reload()
+    }
+
     /** 退出搜索：回到首页发现流（「取消」按钮 / 系统返回键）。 */
     fun exitSearch() {
         job?.cancel()
@@ -319,7 +335,11 @@ internal class HomeViewModel(private val container: AppContainer) : ViewModel() 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(container: AppContainer, navController: NavController) {
+fun HomeScreen(
+    container: AppContainer,
+    navController: NavController,
+    refreshEvents: SharedFlow<Unit>,
+) {
     val vm: HomeViewModel = viewModel { HomeViewModel(container) }
     val s = LocalStrings.current
     val favorites by container.favorites.observeIds().collectAsState(initial = emptySet())
@@ -339,6 +359,16 @@ fun HomeScreen(container: AppContainer, navController: NavController) {
     val inSearch = vm.searchMode
 
     LaunchedEffect(Unit) { vm.ensureLoaded() }
+    LaunchedEffect(refreshEvents) {
+        refreshEvents.collect {
+            query = ""
+            searchOpen = false
+            wantFocus = false
+            focusManager.clearFocus()
+            gridState.requestScrollToItem(0)
+            vm.refreshLatest()
+        }
+    }
     LaunchedEffect(wantFocus) {
         if (wantFocus) {
             delay(if (reduceMotion) 0 else 140)
@@ -381,11 +411,7 @@ fun HomeScreen(container: AppContainer, navController: NavController) {
     }
 
     fun insertPrefix(prefix: String) {
-        val trimmed = query.trimEnd()
-        val alreadyPresent = trimmed.split(Regex("\\s+")).any { it.startsWith(prefix) }
-        if (!alreadyPresent) {
-            query = (trimmed + " " + prefix).trimStart()
-        }
+        query = appendQuickFilterPrefix(query, prefix)
         wantFocus = true
     }
 
@@ -556,6 +582,7 @@ fun HomeScreen(container: AppContainer, navController: NavController) {
                 onSubmit = { submitSearch() },
                 onCancel = { closeSearch() },
                 onInsertPrefix = { insertPrefix(it) },
+                tagIndex = container.tagIndex,
                 navBottom = navBottom,
             )
         }
@@ -574,9 +601,11 @@ private fun HomeSearchOverlay(
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
     onInsertPrefix: (String) -> Unit,
+    tagIndex: TagIndexRepository,
     navBottom: Dp,
 ) {
     val s = LocalStrings.current
+    var searchFocused by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
@@ -603,12 +632,21 @@ private fun HomeSearchOverlay(
                     onSubmit = onSubmit,
                     onSearchClick = onSubmit,
                     focusRequester = focusRequester,
+                    onFocusChanged = { searchFocused = it },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onCancel) {
                     Text(s.common.cancel)
                 }
             }
+            SearchAutocompletePanel(
+                query = query,
+                enabled = searchFocused,
+                tagIndex = tagIndex,
+                onQueryChange = onQueryChange,
+                focusRequester = focusRequester,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
             SearchQuickFilters(
                 prefixes = QUICK_FILTER_PREFIXES,
                 query = query,
