@@ -6,21 +6,36 @@ import com.mangaviewer.app.data.db.FavoriteEntity
 import com.mangaviewer.app.data.model.GalleryUi
 import com.mangaviewer.app.data.model.artistsJson
 import com.mangaviewer.app.data.model.categoriesJson
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 class FavoriteRepository(private val container: AppContainer) {
 
-    fun observeAll(): Flow<List<FavoriteEntity>> = container.favoriteDao.observeAll()
+    /**
+     * 全局共享的收藏快照。Eagerly 只订阅一次 Room（AppContainer.init 冷启动即会触碰 favorites），
+     * 之后在内存里保存最近一次结果并由 Room 失效通知自动刷新。
+     * 这样从任意 Tab 切回收藏页时，首帧就能同步拿到完整列表 / 文件夹计数 / 已收藏 id，
+     * 不再每次重进都冷启动 Room 查询、先渲染空列表再异步回填触发整页二次重组。
+     */
+    private val allFlow: StateFlow<List<FavoriteEntity>> = container.favoriteDao.observeAll()
+        .stateIn(container.appScope, SharingStarted.Eagerly, emptyList())
 
-    fun observeIds(): Flow<Set<Long>> = container.favoriteDao.observeAll().map { list ->
-        list.mapTo(HashSet()) { it.galleryId }
-    }
+    private val folderCountsFlow: StateFlow<Map<String, Int>> = container.favoriteDao.observeFolderCounts()
+        .map { rows -> rows.associate { it.folder to it.total } }
+        .stateIn(container.appScope, SharingStarted.Eagerly, emptyMap())
 
-    fun observeFolderCounts(): Flow<Map<String, Int>> =
-        container.favoriteDao.observeFolderCounts().map { rows ->
-            rows.associate { it.folder to it.total }
-        }
+    private val idsFlow: StateFlow<Set<Long>> = allFlow
+        .map { list -> list.mapTo(HashSet(list.size)) { it.galleryId } }
+        .stateIn(container.appScope, SharingStarted.Eagerly, emptySet())
+
+    /** 热流：首帧可直接读取当前值；Room 数据变化时自动更新。 */
+    fun observeAll(): StateFlow<List<FavoriteEntity>> = allFlow
+
+    fun observeIds(): StateFlow<Set<Long>> = idsFlow
+
+    fun observeFolderCounts(): StateFlow<Map<String, Int>> = folderCountsFlow
 
     suspend fun isFavorite(id: Long): Boolean = container.favoriteDao.find(id) != null
 

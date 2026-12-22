@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,13 +47,23 @@ fun Modifier.pressScale(
     }
 }
 
-/** 列表项进入动效：fade + 上移，最多 6 项 stagger、每项 20ms（与 01/02/03 文档一致）。 */
+/**
+ * 列表项进入动效：fade + 上移，最多 6 项 stagger、每项 20ms（与 01/02/03 文档一致）。
+ *
+ * [animate] 传 false 时不创建 AnimatedVisibility/入场状态，直接渲染内容：
+ * 供页面用可保存的「已播放条目」集合在返回/切回 Tab 时跳过重播，避免首帧内容被延后一帧再整屏渐入。
+ */
 @Composable
 fun EnterFromBottom(
     index: Int,
     modifier: Modifier = Modifier,
+    animate: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    if (!animate) {
+        Box(modifier) { content() }
+        return
+    }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(

@@ -6,6 +6,7 @@ import com.mangaviewer.app.data.db.AppDatabase
 import com.mangaviewer.app.data.db.MIGRATION_1_2
 import com.mangaviewer.app.data.db.MIGRATION_2_3
 import com.mangaviewer.app.data.db.MIGRATION_3_4
+import com.mangaviewer.app.data.local.Settings
 import com.mangaviewer.app.data.local.SettingsRepository
 import com.mangaviewer.app.data.remote.AuthStore
 import com.mangaviewer.app.data.remote.ImageProxyInterceptor
@@ -20,7 +21,10 @@ import com.mangaviewer.app.data.repo.TagIndexRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -48,6 +52,14 @@ class AppContainer(context: Context) {
     val commentDao = database.commentDraftDao()
 
     val settings = SettingsRepository(appContext)
+
+    /**
+     * 全局共享的设置快照：启动即 Eagerly 订阅一次 DataStore。
+     * 收藏页等页面首帧直接读到当前设置（尤其是 favoritesViewMode），
+     * 避免各自冷收集 DataStore 时先用 null/默认值组合、再因首帧值到达整页二次重组或触发视图切换动画。
+     */
+    val settingsState: StateFlow<Settings?> = settings.settingsFlow
+        .stateIn(appScope, SharingStarted.Eagerly, null)
 
     val authStore = AuthStore(appContext)
 

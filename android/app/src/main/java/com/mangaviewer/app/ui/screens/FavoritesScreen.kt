@@ -123,9 +123,11 @@ import com.mangaviewer.app.i18n.syncDone
 import com.mangaviewer.app.i18n.syncPushFailed
 import com.mangaviewer.app.ui.components.EmptyBox
 import com.mangaviewer.app.ui.components.GalleryThumb
+import com.mangaviewer.app.ui.components.browse.rememberGridEntranceState
 import com.mangaviewer.app.ui.components.expressive.EnterFromBottom
 import com.mangaviewer.app.ui.components.expressive.ViewModeToggle
 import com.mangaviewer.app.ui.components.expressive.pressScale
+import com.mangaviewer.app.ui.components.expressive.rememberReduceMotion
 import com.mangaviewer.app.ui.theme.MangaMotion
 import kotlinx.coroutines.launch
 
@@ -136,12 +138,14 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(container: AppContainer, navController: NavController) {
-    val favorites by container.favorites.observeAll().collectAsState(initial = emptyList())
+    // 共享热流：从任意 Tab 切回收藏页时首帧直接拿到完整列表 / 文件夹计数 / 设置，
+    // 不再先以空列表组合、等 Room / DataStore 异步回填后整页二次重组。
+    val favorites by container.favorites.observeAll().collectAsState()
     val auth by container.account.auth.collectAsState()
-    val settings by container.settings.settingsFlow.collectAsState(initial = null)
+    val settings by container.settingsState.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var syncing by remember { mutableStateOf(false) }
-    val counts by container.favorites.observeFolderCounts().collectAsState(initial = emptyMap())
+    val counts by container.favorites.observeFolderCounts().collectAsState()
     var folder by rememberSaveable { mutableStateOf(ALL_FOLDER) }
     var selection by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -153,12 +157,26 @@ fun FavoritesScreen(container: AppContainer, navController: NavController) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val s = LocalStrings.current
+    val reduceMotion = rememberReduceMotion()
+    // 记录已播放过入场动效的收藏 id（可保存）：返回本页/切回收藏 Tab 时不重播整屏入场。
+    val entranceState = rememberGridEntranceState("favorites")
 
     val grid = (settings?.favoritesViewMode ?: FavoritesViewMode.GRID) == FavoritesViewMode.GRID
     val shown = remember(favorites, folder, filter) {
-        favorites.filter { (folder == ALL_FOLDER || it.folder == folder) && filter.matches(it) }
+        if (folder == ALL_FOLDER && !filter.isActive) {
+            favorites
+        } else {
+            favorites.filter { (folder == ALL_FOLDER || it.folder == folder) && filter.matches(it) }
+        }
     }
-    val selectedEntries = favorites.filter { it.galleryId in selection }
+    val selectedEntries = remember(favorites, selection) {
+        if (selection.isEmpty()) {
+            emptyList()
+        } else {
+            favorites.filter { it.galleryId in selection }
+        }
+    }
+    val sortedFolders = remember(counts) { counts.keys.sorted() }
     val selecting = selectedEntries.isNotEmpty()
 
     // 返回键先退出多选，不离开页面。
@@ -265,7 +283,7 @@ fun FavoritesScreen(container: AppContainer, navController: NavController) {
                                 label = { Text(s.allCount(favorites.size)) },
                             )
                         }
-                        itemsIndexed(counts.keys.sorted()) { _, key ->
+                        itemsIndexed(sortedFolders) { _, key ->
                             FilterChip(
                                 selected = folder == key,
                                 onClick = {
@@ -330,7 +348,10 @@ fun FavoritesScreen(container: AppContainer, navController: NavController) {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 gridItemsIndexed(shown, key = { _, entity -> entity.galleryId }) { index, entity ->
-                                    EnterFromBottom(index = index) {
+                                    val animateEntrance = remember(entranceState, entity.galleryId) {
+                                        !reduceMotion && entranceState.shouldAnimate(entity.galleryId)
+                                    }
+                                    EnterFromBottom(index = index, animate = animateEntrance) {
                                         FavoriteGridCard(
                                             entity = entity,
                                             selected = entity.galleryId in selection,
@@ -355,7 +376,10 @@ fun FavoritesScreen(container: AppContainer, navController: NavController) {
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 itemsIndexed(shown, key = { _, entity -> entity.galleryId }) { index, entity ->
-                                    EnterFromBottom(index = index) {
+                                    val animateEntrance = remember(entranceState, entity.galleryId) {
+                                        !reduceMotion && entranceState.shouldAnimate(entity.galleryId)
+                                    }
+                                    EnterFromBottom(index = index, animate = animateEntrance) {
                                         FavoriteRow(
                                             entity = entity,
                                             selectionActive = selecting,
